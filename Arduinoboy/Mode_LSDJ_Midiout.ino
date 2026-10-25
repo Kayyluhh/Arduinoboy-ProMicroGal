@@ -35,6 +35,12 @@ void modeLSDJMidiout()
   midiEventPacket_t packet;
 #endif
   while(1){
+     // Poll the mode button on every pass, not only when no Game Boy byte arrived.
+     // Upstream only called setMode() in the "no byte" branch below. The GB serial-in
+     // pin has no pull resistor, so with no Game Boy attached it floats; if it floats
+     // high, getIncommingSlaveByte() returns true on every pass and the button is never
+     // read, which looks like a freeze. Not pressed, this is one digitalRead().
+     setMode();
      if(getIncommingSlaveByte()) {
         if(incomingMidiByte > 0x6f) {
           switch(incomingMidiByte)
@@ -81,7 +87,6 @@ void modeLSDJMidiout()
         }
 
       } else {
-        setMode();                // Check if mode button was depressed
         updateBlinkLights();
 #ifdef USE_TEENSY
         while(usbMIDI.read()) ;
