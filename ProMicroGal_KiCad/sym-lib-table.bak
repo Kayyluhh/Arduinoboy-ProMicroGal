@@ -1,0 +1,5 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "Arduino") (type "Legacy") (uri "${KIPRJMOD}/kicad-lib-arduino-main/Arduino.lib") (options "") (descr ""))
+	(lib (name "gb_link_port") (type "KiCad") (uri "${KIPRJMOD}/game-boy-zero-link-board-main/libraries/GB-Link-Socker Libraries/gb_link_port.kicad_sym") (options "") (descr ""))
+)

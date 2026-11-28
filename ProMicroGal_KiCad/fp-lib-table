@@ -1,0 +1,6 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "fp-lib-table") (type "Table") (uri "${KIPRJMOD}/game-boy-zero-link-board-main/fp-lib-table") (options "") (descr ""))
+	(lib (name "gb-link-socket") (type "KiCad") (uri "${KIPRJMOD}/game-boy-zero-link-board-main/libraries/GB-Link-Socker Libraries/gb-link-socket.pretty") (options "") (descr ""))
+	(lib (name "Arduino") (type "KiCad") (uri "${KIPRJMOD}/kicad-lib-arduino-main/Arduino.pretty") (options "") (descr ""))
+)
