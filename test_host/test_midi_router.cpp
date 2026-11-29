@@ -19,6 +19,12 @@ size_t Adafruit_USBD_MIDI::txCapacity = 1000;
 #include "../Arduinoboy/Board_RP2350.h"
 #include "../Arduinoboy/MidiRouter_RP2350.ino"
 
+// Defined in UsbHost_RP2350.ino on the device (core1 side).
+RpPacketRing rpHostIn;
+RpPacketRing rpHostOut;
+volatile bool rpHostMidiMounted = false;
+volatile bool rpHostFault = false;
+
 static int failures = 0, checks = 0;
 #define CHECK(cond, what) do { checks++; if (!(cond)) { failures++; printf("FAIL: %s (line %d)\n", what, __LINE__); } } while (0)
 
@@ -32,12 +38,16 @@ static void reset()
   Adafruit_USBD_MIDI::txCapacity = 1000;
   TinyUSBDevice.isMounted = true;
   while (rpMidi.available()) rpMidi.read();
-  rpTrsParser = RpParser(); rpUsbDevParser = RpParser(); rpOutParser = RpParser();
+  rpTrsParser = RpParser(); rpUsbDevParser = RpParser(); rpUsbHostParser = RpParser(); rpOutParser = RpParser();
+  { uint8_t p[4]; while (rpHostIn.pop(p)) {} while (rpHostOut.pop(p)) {} }
+  rpHostMidiMounted = false;
   rpClockSource = RP_SRC_NONE; rpClockLastMs = 0; rpLastSource = RP_SRC_NONE;
   g_millis += 10000;
 }
 static void trs(Bytes b) { for (auto x : b) Serial1.rx.push_back(x); }
 static void usb(Pkt p) { Adafruit_USBD_MIDI::rx.push_back(p); }
+static void host(Pkt p) { rpHostIn.push(p.data()); }
+static std::vector<Pkt> hostSent() { std::vector<Pkt> v; uint8_t p[4]; while (rpHostOut.pop(p)) v.push_back(Pkt{p[0], p[1], p[2], p[3]}); return v; }
 struct Got { Bytes bytes; std::vector<RpMidiSource> src; };
 static Got readAll()
 {
@@ -152,6 +162,42 @@ int main()
   // 14. Data bytes with no status are ignored.
   reset(); trs({0x40, 0x7F, 0x90, 0x40, 0x7F});
   CHECK((readAll().bytes == Bytes{0x90, 0x40, 0x7F}), "orphan data bytes ignored");
+
+  // 15. USB host (controller) input joins the merged stream, tagged as host.
+  reset(); host({0x09, 0x92, 0x24, 0x50});
+  { Got g = readAll(); CHECK((g.bytes == Bytes{0x92, 0x24, 0x50}), "host note-on intact");
+    CHECK(!g.src.empty() && g.src[0] == RP_SRC_USB_HOST, "host source tag"); }
+
+  // 16. Host input never interleaves with a half-received TRS message.
+  reset(); trs({0xB0, 0x07}); host({0x0B, 0xB1, 0x0A, 0x40});
+  CHECK((readAll().bytes == Bytes{0xB1, 0x0A, 0x40}), "host message passes a half-received TRS message");
+  trs({0x64});
+  CHECK((readAll().bytes == Bytes{0xB0, 0x07, 0x64}), "TRS message then completes intact");
+
+  // 17. Clock rule covers the host port too.
+  reset(); host({0x0F, 0xF8, 0, 0}); readAll();
+  g_millis += 5; trs({0xF8});
+  CHECK(readAll().bytes.empty(), "TRS clock ignored while host owns the clock");
+
+  // 18. Generated output reaches the controller only while one is attached.
+  reset(); rpMidi.write(0x90); rpMidi.write(0x40); rpMidi.write(0x7F);
+  CHECK(hostSent().empty(), "no controller attached: nothing queued for host");
+  reset(); rpHostMidiMounted = true;
+  rpMidi.write(0x90); rpMidi.write(0x40); rpMidi.write(0x7F);
+  { auto v = hostSent(); CHECK(v.size() == 1 && (v[0] == Pkt{0x09, 0x90, 0x40, 0x7F}), "note-on queued for host");
+    CHECK(Adafruit_USBD_MIDI::tx.size() == 1, "and still sent to the computer"); }
+
+  // 19. Thru never goes to the host port.
+  reset(); rpHostMidiMounted = true; midiThru(0xF8);
+  CHECK(hostSent().empty(), "thru is not sent to the host port");
+
+  // 20. The core-to-core ring holds RP_PKT_RING_SIZE-1 packets and refuses more.
+  reset();
+  { RpPacketRing r; uint8_t p[4] = {0x09, 1, 2, 3}; int pushed = 0;
+    while (r.push(p)) pushed++;
+    CHECK(pushed == RP_PKT_RING_SIZE - 1, "ring capacity");
+    uint8_t q[4]; int popped = 0; while (r.pop(q)) popped++;
+    CHECK(popped == pushed && q[3] == 3, "ring drains in order"); }
 
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;

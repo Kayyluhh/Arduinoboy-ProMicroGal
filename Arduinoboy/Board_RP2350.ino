@@ -13,6 +13,8 @@ static Adafruit_NeoPixel rpPixel(1, RP_PIN_NEOPIXEL, NEO_GRB + NEO_KHZ800);
 static uint8_t  rpVirtualLeds = 0;       // bit i = original LED i is on
 static uint8_t  rpRenderedLeds = 0xFF;   // what the NeoPixel currently shows
 static uint8_t  rpRenderedMode = 0xFF;
+static bool     rpRenderedFault = false;
+volatile bool rpCore0Ready = false;
 static uint32_t rpLastRenderMs = 0;
 
 // Mode colours (spec 6.9). Index = memory[MEM_MODE].
@@ -37,17 +39,24 @@ static const uint8_t rpModeColours[7][3] = {
 static void rpRender(bool force)
 {
   const uint8_t mode = memory[MEM_MODE] < 7 ? memory[MEM_MODE] : 0;
-  if (!force && rpVirtualLeds == rpRenderedLeds && mode == rpRenderedMode) return;
+  const bool fault = rpHostFault;
+  if (!force && rpVirtualLeds == rpRenderedLeds && mode == rpRenderedMode && fault == rpRenderedFault) return;
   const uint32_t now = millis();
   if (!force && (now - rpLastRenderMs) < 10) return;   // at most every 10 ms
 
-  const uint16_t level = rpVirtualLeds ? RP_PIXEL_ACTIVE_LEVEL : RP_PIXEL_IDLE_LEVEL;
-  const uint8_t *c = rpModeColours[mode];
-  rpPixel.setPixelColor(0, (c[0] * level) / 255, (c[1] * level) / 255, (c[2] * level) / 255);
+  if (fault) {
+    // USB host port power fault (spec 6.7): steady red, whatever the mode.
+    rpPixel.setPixelColor(0, RP_PIXEL_ACTIVE_LEVEL, 0, 0);
+  } else {
+    const uint16_t level = rpVirtualLeds ? RP_PIXEL_ACTIVE_LEVEL : RP_PIXEL_IDLE_LEVEL;
+    const uint8_t *c = rpModeColours[mode];
+    rpPixel.setPixelColor(0, (c[0] * level) / 255, (c[1] * level) / 255, (c[2] * level) / 255);
+  }
   rpPixel.show();
 
   rpRenderedLeds = rpVirtualLeds;
   rpRenderedMode = mode;
+  rpRenderedFault = fault;
   rpLastRenderMs = now;
 }
 
@@ -66,9 +75,11 @@ void boardInit()
   REAL_DIGITAL_WRITE(RP_PIN_GB_OUT, LOW);
   REAL_PIN_MODE(RP_PIN_GB_OUT, OUTPUT);
 
-  rpPixel.begin();
+  rpPixel.begin();          // claims a PIO0 state machine (PIO-USB uses PIO2)
   rpPixel.clear();
   rpPixel.show();
+
+  rpCore0Ready = true;      // core1 may now start the USB host and power the port
 }
 
 void boardPinMode(int pin, int mode)

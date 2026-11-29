@@ -1,0 +1,11 @@
+{
+  "name": "Pico PIO USB",
+  "version": "0.7.3",
+  "description": "Vendored copy of sekigon-gonnoc/Pico-PIO-USB 0.7.3 (MIT). Kept here without its 'depends=Adafruit TinyUSB Library' line, because arduino-pico already bundles Adafruit TinyUSB and a second copy would conflict.",
+  "repository": { "type": "git", "url": "https://github.com/sekigon-gonnoc/Pico-PIO-USB.git" },
+  "license": "MIT",
+  "frameworks": "arduino",
+  "platforms": "raspberrypi",
+  "dependencies": [],
+  "build": { "srcDir": "src", "includeDir": "src" }
+}

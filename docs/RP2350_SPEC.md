@@ -320,6 +320,15 @@ Add an `#elif defined(ARDUINO_ARCH_RP2040)` branch next to the existing per-boar
   - Rule: if FAULT asserts within 50 ms of enabling, pulse EN low for about 1 ms and re-enable, up to 3 times. Keep the pulse short: the AP22653A discharges OUT through 600 Ω when disabled (τ ≈ 90 ms with C9).
   - After that, retry once a second and show the fault on the NeoPixel.
 
+- **As implemented (phase 3)** in `UsbHost_RP2350.ino`:
+  - PIO-USB runs on **PIO2** (`RP_PIO_USB_BLOCK`), with D+ on GPIO6 and D− on GPIO7. NeoPixel uses PIO0.
+  - The host stack runs in `setup1()`/`loop1()` on core1, which waits for core0's `boardInit()` before starting.
+  - MIDI moves between the cores as USB-MIDI packets through two single-producer/single-consumer rings (`rpHostIn`, `rpHostOut`).
+  - Controller MIDI joins the merged stream as `RP_SRC_USB_HOST`, so it is covered by the clock-source rule.
+  - Messages the modes generate also go to the controller while one is attached (`RP_SEND_TO_USB_HOST`, default on). Thru and USB-device input are not sent to the controller.
+- **FAULT handling:** FAULT is deglitched in both directions (AP22653 t_BLANK 2–20 ms; TPS2553 3–11 ms) [DS], so it is ignored for **25 ms after every EN rising edge**. The quick-retry window is 75 ms. Without this blanking, a latch-off part's FAULT, still low from before an EN pulse, would use up all the retries within milliseconds. The host tests caught this.
+- Pico-PIO-USB 0.7.3 is **vendored in `lib/Pico-PIO-USB`** without its `depends=Adafruit TinyUSB Library` line, because arduino-pico already bundles Adafruit TinyUSB and a second copy would conflict.
+
 ### 6.8 Settings storage
 - arduino-pico emulates EEPROM in flash. Call `EEPROM.begin(256)` before first use, and call **`EEPROM.commit()` after writes**,
   because nothing is saved until then [DS arduino-pico `eeprom.rst`]. Add `commit()` to:
@@ -368,13 +377,13 @@ Add an `#elif defined(ARDUINO_ARCH_RP2040)` branch next to the existing per-boar
 | 0 | RP2350 board block, PlatformIO env, `GB_SET` masked write with minimum pulse width, clock-direction handling through `pinMode()`, NeoPixel virtual LEDs, EEPROM begin/commit. Feature parity with the Pro Micro build over TRS MIDI. | **Done (compiles)**; untested on hardware |
 | 1 | Hardware bring-up T1–T5 and T7 with phase-0 firmware; tune `GB_MIN_PULSE_US` | Waiting on parts |
 | 2 | USB-MIDI device via Adafruit TinyUSB; MIDI merge stream behind `serial` (modes read one merged stream); clock-source rule | **Done (compiles, host unit tests pass)**; untested on hardware |
-| 3 | USB host on core1 (PIO-USB on an explicit PIO block, TinyUSB MIDI host), EN/FAULT handling, T6/T8 | Not started |
+| 3 | USB host on core1 (PIO-USB on an explicit PIO block, TinyUSB MIDI host), EN/FAULT handling, T6/T8 | **Done (compiles, host unit tests pass)**; untested on hardware |
 | 4 | BLE-MIDI (optional), T10 | Not started |
 | 5 | PCB | After phase 3 |
 
 Build notes:
-- `pio run -e rp2350b_plus_w`. Phase 0: RAM 72.7 kB (13.9 %), flash 313 kB. Phase 2: RAM 81.3 kB (15.5 %), flash 346 kB.
-- `test_host/run.sh` runs host unit tests of the MIDI router: merging, running status, sysex, real-time, the clock-source rule, USB packets and thru (34 checks). They compile `MidiRouter_RP2350.ino` against stub Arduino/USB classes, so they test the logic, not the USB hardware.
+- `pio run -e rp2350b_plus_w`. Phase 0: RAM 72.7 kB (13.9 %), flash 313 kB. Phase 2: RAM 81.3 kB (15.5 %), flash 346 kB. Phase 3: RAM 99.0 kB (18.9 %), flash 358 kB.
+- `test_host/run.sh` runs host unit tests of the MIDI router: merging, running status, sysex, real-time, the clock-source rule, USB packets and thru (45 checks), and of the USB host-port power logic against a modelled latch-off switch (10 checks). They compile `MidiRouter_RP2350.ino` against stub Arduino/USB classes, so they test the logic, not the USB hardware.
 - The NeoPixel library is pulled from GitHub at a pinned tag, so builds don't depend on the PlatformIO registry.
 - The "'GB_SET' redefined" warnings printed while PlatformIO is "Converting Arduinoboy.ino" come from its prototype scan, which ignores `#if`. The real compile has none, and this happens for every board.
 

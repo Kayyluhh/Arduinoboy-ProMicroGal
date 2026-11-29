@@ -36,6 +36,7 @@
 #define RP_PIN_GB_OUT       3   // SN74LVC1T45 U5 A side (data to Game Boy)
 #define RP_PIN_GB_IN        4   // SN74LVC1T45 U6 A side (data from Game Boy)
 #define RP_PIN_GB_CLK_DIR   5   // U4 DIR: HIGH = MCU drives clock, LOW = GB drives
+#define RP_PIN_USB_HOST_DP  6   // USB host D+ (PIO-USB); D- is GPIO 7 (D+ + 1)
 #define RP_PIN_NEOPIXEL     8   // -> SN74AHCT1G125 -> WS2812B
 #define RP_PIN_BUTTON       9   // mode button to GND
 #define RP_PIN_HOST_EN     10   // TPS2553/AP22653 EN (active high)
@@ -104,6 +105,57 @@ struct RpParser {
 };
 
 typedef void (*RpEmit)(const uint8_t *msg, uint16_t len, RpMidiSource src);
+
+// Turns one complete MIDI message into USB-MIDI 1.0 event packets and hands
+// each to a sink (USB device endpoint, or the queue to the USB host core).
+// A sink returns false when it is full; the rest of the message is dropped.
+typedef bool (*RpPacketSink)(const uint8_t pkt[4]);
+
+// ---- USB host port (phase 3, implemented in UsbHost_RP2350.ino) ------------
+// The host stack runs on core1 (setup1/loop1); core0 runs the modes. MIDI moves
+// between the cores as 4-byte USB-MIDI packets through single-producer,
+// single-consumer rings.
+#define RP_PKT_RING_SIZE 256                        // power of two
+
+struct RpPacketRing {
+  volatile uint16_t head = 0;                       // written only by the producer
+  volatile uint16_t tail = 0;                       // written only by the consumer
+  uint8_t pkt[RP_PKT_RING_SIZE][4];
+
+  bool push(const uint8_t p[4]) {
+    const uint16_t h = head;
+    const uint16_t next = (h + 1) & (RP_PKT_RING_SIZE - 1);
+    if (next == tail) return false;                 // full
+    pkt[h][0] = p[0]; pkt[h][1] = p[1]; pkt[h][2] = p[2]; pkt[h][3] = p[3];
+    __sync_synchronize();                           // data visible before the index moves
+    head = next;
+    return true;
+  }
+  bool pop(uint8_t p[4]) {
+    const uint16_t t = tail;
+    if (t == head) return false;                    // empty
+    __sync_synchronize();
+    p[0] = pkt[t][0]; p[1] = pkt[t][1]; p[2] = pkt[t][2]; p[3] = pkt[t][3];
+    __sync_synchronize();
+    tail = (t + 1) & (RP_PKT_RING_SIZE - 1);
+    return true;
+  }
+};
+extern RpPacketRing rpHostIn;                        // core1 -> core0: from the controller
+extern RpPacketRing rpHostOut;                       // core0 -> core1: to the controller
+extern volatile bool rpHostMidiMounted;              // a MIDI device is attached
+extern volatile bool rpHostFault;                    // power switch reports a fault
+extern volatile bool rpCore0Ready;                   // boardInit() has set up the pins
+
+// Send the modes' generated MIDI to the USB host port as well (spec F3).
+#ifndef RP_SEND_TO_USB_HOST
+#define RP_SEND_TO_USB_HOST 1
+#endif
+// PIO block for PIO-USB: it needs a whole block. NeoPixel uses PIO0 (PIO1 if
+// PIO0 is full) and the radio claims one when Bluetooth is on (phase 4).
+#ifndef RP_PIO_USB_BLOCK
+#define RP_PIO_USB_BLOCK 2
+#endif
 
 class RpMidiPort : public HardwareSerial {
 public:

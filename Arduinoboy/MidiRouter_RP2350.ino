@@ -101,6 +101,7 @@ static void rpParse(RpParser &p, uint8_t b, RpMidiSource src, RpEmit emit)
 // ---------------------------------------------------------------------------
 static RpParser rpTrsParser;
 static RpParser rpUsbDevParser;
+static RpParser rpUsbHostParser;
 
 static RpMidiSource rpClockSource = RP_SRC_NONE;
 static uint32_t rpClockLastMs = 0;
@@ -135,7 +136,13 @@ static void rpPoll()
       for (uint8_t i = 0; i < n; i++) rpParse(rpUsbDevParser, pkt[1 + i], RP_SRC_USB_DEVICE, rpEmitInput);
     }
   }
-  // Phase 3: USB host messages are queued here from core1.
+  {
+    uint8_t pkt[4];                                      // from the USB host port (core1)
+    while (rpHostIn.pop(pkt)) {
+      const uint8_t n = rpCinLength[pkt[0] & 0x0F];
+      for (uint8_t i = 0; i < n; i++) rpParse(rpUsbHostParser, pkt[1 + i], RP_SRC_USB_HOST, rpEmitInput);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -143,9 +150,9 @@ static void rpPoll()
 // A message that doesn't fit in the USB buffer is dropped whole; sends never
 // wait (no host listening must never stall a mode, as on the AVR build).
 // ---------------------------------------------------------------------------
-static void rpUsbSend(const uint8_t *m, uint16_t len)
+static void rpPacketize(const uint8_t *m, uint16_t len, RpPacketSink sink)
 {
-  if (!TinyUSBDevice.mounted() || len == 0) return;
+  if (len == 0) return;
   uint8_t pkt[4] = {0, 0, 0, 0};
   const uint8_t s = m[0];
 
@@ -153,7 +160,7 @@ static void rpUsbSend(const uint8_t *m, uint16_t len)
     uint16_t i = 0;
     while (len - i > 3) {
       pkt[0] = 0x4; pkt[1] = m[i]; pkt[2] = m[i + 1]; pkt[3] = m[i + 2];
-      if (!rpUsbMidi.writePacket(pkt)) return;
+      if (!sink(pkt)) return;
       i += 3;
     }
     const uint16_t rest = len - i;                       // 1..3, ends with 0xF7
@@ -161,7 +168,7 @@ static void rpUsbSend(const uint8_t *m, uint16_t len)
     pkt[1] = m[i];
     pkt[2] = rest > 1 ? m[i + 1] : 0;
     pkt[3] = rest > 2 ? m[i + 2] : 0;
-    rpUsbMidi.writePacket(pkt);
+    sink(pkt);
     return;
   }
 
@@ -173,11 +180,26 @@ static void rpUsbSend(const uint8_t *m, uint16_t len)
   pkt[1] = s;
   pkt[2] = len > 1 ? m[1] : 0;
   pkt[3] = len > 2 ? m[2] : 0;
-  rpUsbMidi.writePacket(pkt);
+  sink(pkt);
+}
+
+static bool rpDeviceSink(const uint8_t pkt[4]) { return rpUsbMidi.writePacket(pkt); }
+static bool rpHostSink(const uint8_t pkt[4])   { return rpHostOut.push(pkt); }
+
+// USB device (the computer): only while it is connected.
+static void rpUsbSend(const uint8_t *m, uint16_t len)
+{
+  if (TinyUSBDevice.mounted()) rpPacketize(m, len, rpDeviceSink);
 }
 
 static RpParser rpOutParser;
-static void rpEmitOutput(const uint8_t *msg, uint16_t len, RpMidiSource) { rpUsbSend(msg, len); }
+static void rpEmitOutput(const uint8_t *msg, uint16_t len, RpMidiSource)
+{
+  rpUsbSend(msg, len);
+#if RP_SEND_TO_USB_HOST
+  if (rpHostMidiMounted) rpPacketize(msg, len, rpHostSink);
+#endif
+}
 
 // ---------------------------------------------------------------------------
 // RpMidiPort
