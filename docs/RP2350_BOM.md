@@ -168,14 +168,24 @@ most passives, but a few parts need a larger package. See "Final PCB notes" belo
 
 | Part | Qty | For |
 |---|---|---|
-| SOT-23-6 to DIP breakout board | 5 (+3 spare) | U4, U5, U6, U7, U8 |
-| SOT-23-5 to DIP breakout board | 2 (+2 spare) | U3, U9 |
+| SOT-23-6 to DIP breakout board (the common double-sided SOT23-6 / SC70-6 kind is fine) | 7 (a 20-pack covers spares) | U3–U9, i.e. all the SOT-23 ICs |
 | WS2812B on a breakout, or a single "NeoPixel" module | 1 | LED1 (5050 parts are hard to hand-wire) |
 
-If a breakout board is labelled for one package but you fit the other, its pin numbers won't match
-the chip's. For example, a SOT-23-5 part on a SOT-23-6 board leaves one pad empty and shifts the
-numbering on the top side. Buy both types and wire from each IC's datasheet pinout, not from the
-breakout's silkscreen.
+**Separate SOT-23-5 breakouts aren't needed.** A SOT-23-5 part has the same body and 0.95 mm pitch
+as a SOT-23-6, but no middle pin on the top side. Fit it on the **SOT-23-6 side** of the breakout,
+which is the 0.95 mm side; the SC70 side is 0.65 mm and too small. Line up pin 1 with the dot, then map the pins:
+
+| SOT-23-5 chip pin | Breakout pad / header |
+|---|---|
+| 1, 2, 3 | 1, 2, 3 |
+| 4 | 4 |
+| 5 | **6** |
+| — | 5 = no connection; leave its header pin unwired |
+
+For U3 (SN74LVC1G07) and U9 (SN74AHCT1G125), chip pin 5 is VCC, so VCC comes out on **header 6**.
+The pinout here is from memory; confirm it in each datasheet before you wire it. The order
+part numbers are the DBV (SOT-23) versions. Don't confuse them with the DCK (SC70) versions, although
+those would fit the SC70 side of the same breakout.
 
 ---
 
