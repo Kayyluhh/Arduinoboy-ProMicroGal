@@ -214,7 +214,7 @@ int pinLeds[] = {RP_VLED_BASE, RP_VLED_BASE+1, RP_VLED_BASE+2,
                  RP_VLED_BASE+3, RP_VLED_BASE+4, RP_VLED_BASE+5}; // rendered on the NeoPixel
 int pinButtonMode = RP_PIN_BUTTON;       //toggle button for selecting the mode
 
-HardwareSerial *serial = &Serial1;
+HardwareSerial *serial = &rpMidi;     // merged TRS + USB MIDI (MidiRouter_RP2350.ino)
 
 
 
@@ -284,6 +284,12 @@ int eepromMemoryByte = 0; //Location of where to store settings from mem
 // Boards with emulated EEPROM (RP2350) only save after a commit; elsewhere this does nothing.
 #ifndef EEPROM_COMMIT
 #define EEPROM_COMMIT()
+#endif
+
+// Thru: echo a received byte back out of MIDI OUT. RP2350 routes this to the
+// TRS jack only (MidiRouter_RP2350.ino); elsewhere it is the serial port.
+#ifndef USE_RP2350
+#define midiThru(b) serial->write(b)
 #endif
 
 /***************************************************************************

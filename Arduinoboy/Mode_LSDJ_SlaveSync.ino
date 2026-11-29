@@ -32,7 +32,7 @@ void modeLSDJSlaveSync()
   if (serial->available()) {                 //If MIDI Byte Availaibleleleiel
     incomingMidiByte = serial->read();           //Read it
 
-    if(!checkForProgrammerSysex(incomingMidiByte) && !usbMode) serial->write(incomingMidiByte);       //Send it back to the Midi out
+    if(!checkForProgrammerSysex(incomingMidiByte) && !usbMode) midiThru(incomingMidiByte);       //Send it back to the Midi out
 
     if(incomingMidiByte & 0x80) {               //If we have received a MIDI Status Byte
     switch (incomingMidiByte) {

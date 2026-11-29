@@ -23,6 +23,7 @@
 #include <Arduino.h>
 #include <EEPROM.h>
 #include <Adafruit_NeoPixel.h>
+#include <Adafruit_TinyUSB.h>
 #include <hardware/gpio.h>
 
 #define USE_RP2350 1
@@ -70,6 +71,59 @@ typedef struct { uint8_t header; uint8_t byte1; uint8_t byte2; uint8_t byte3; } 
 
 // ---- Settings persistence -------------------------------------------------
 #define EEPROM_COMMIT() EEPROM.commit()
+
+// ---- Merged MIDI port (implemented in MidiRouter_RP2350.ino) --------------
+// Every mode reads MIDI through `serial`. On RP2350 `serial` points at this
+// port, which merges TRS MIDI IN (UART0) and USB-MIDI from the computer
+// (and, in phase 3, the USB host port) into one stream of complete messages
+// (spec 6.5):
+//  - each source has its own parser, so messages from different sources never
+//    interleave and running status is expanded per source;
+//  - MIDI clock/start/continue/stop are taken from one source at a time: the
+//    first that sends them, until it has sent none for RP_CLOCK_RELEASE_MS.
+// write() is for messages the modes generate: they go to TRS MIDI OUT and to
+// USB-MIDI. Thru echoes use midiThru(), which goes to TRS MIDI OUT only.
+enum RpMidiSource : uint8_t { RP_SRC_NONE = 0, RP_SRC_TRS = 1, RP_SRC_USB_DEVICE = 2, RP_SRC_USB_HOST = 3 };
+
+#ifndef RP_CLOCK_RELEASE_MS
+#define RP_CLOCK_RELEASE_MS 500
+#endif
+
+// Parser state for one MIDI byte stream (used by MidiRouter_RP2350.ino).
+#define RP_SYSEX_MAX 256
+
+struct RpParser {
+  uint8_t  running = 0;     // running status (channel messages only)
+  uint8_t  msg[3];
+  uint8_t  len = 0;
+  uint8_t  need = 0;
+  bool     inSysex = false;
+  bool     sysexOverflow = false;
+  uint16_t sysexLen = 0;
+  uint8_t  sysex[RP_SYSEX_MAX];
+};
+
+typedef void (*RpEmit)(const uint8_t *msg, uint16_t len, RpMidiSource src);
+
+class RpMidiPort : public HardwareSerial {
+public:
+  void begin(unsigned long baud) override;
+  void begin(unsigned long baud, uint16_t config) override;
+  void end() override;
+  int available() override;
+  int peek() override;
+  int read() override;
+  void flush() override;
+  size_t write(uint8_t b) override;
+  using Print::write;
+  operator bool() override { return true; }
+
+  RpMidiSource lastSource() const;   // source of the byte last returned by read()
+};
+extern RpMidiPort rpMidi;
+
+void midiThru(uint8_t b);            // echo a received byte to TRS MIDI OUT only
+void rpUsbMidiInit();                // USB-MIDI device setup (called from usbMidiInit)
 
 // ---- Hooks (implemented in Board_RP2350.ino) ------------------------------
 void boardInit();

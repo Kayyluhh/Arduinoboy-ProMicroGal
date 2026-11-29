@@ -1,5 +1,7 @@
 
-#ifndef USE_TEENSY
+#if defined(USE_RP2350)
+// RP2350: these helpers are implemented in MidiRouter_RP2350.ino.
+#elif !defined(USE_TEENSY)
 void usbMidiSendTwoByteMessage(uint8_t b1, uint8_t b2) {};
 void usbMidiSendThreeByteMessage(uint8_t b1, uint8_t b2, uint8_t b3) {};
 void usbMidiSendRTMessage(uint8_t b) {};
