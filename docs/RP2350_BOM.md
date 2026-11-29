@@ -30,7 +30,7 @@ distributor before ordering. Items marked **verify** are from memory and not con
 
 | Ref | Qty | Part | Notes |
 |---|---|---|---|
-| U3 | 1 | TI SN74LVC1G07DBVR (SOT-23-5) | Open-drain buffer. VCC = 3V3; its output tolerates 5V. Input = UART TX. |
+| U3 | 1 | TI SN74LVC1G07DBVR (SOT-23-5) | Open-drain buffer. VCC = 3V3. The input and open-drain output accept up to 5.5 V (VO max 5.5 V); IOL 16 mA at 3 V, so the ≈5 mA loop current is well within rating. Pins: 1 NC, 2 A, 3 GND, 4 Y, 5 VCC [SCES296AG]. Input = UART TX. |
 | R3 | 1 | 220 Ω | RA: +5V → source pin (Ring for Type A). |
 | R4 | 1 | 220 Ω | RC: sink pin (Tip for Type A) → U3 output. |
 | C2 | 1 | 100 nF | U3 decoupling. |
@@ -42,9 +42,11 @@ open-drain buffer. Not chosen: some receivers draw power from pin 4 and may fail
 
 | Ref | Qty | Part | Notes |
 |---|---|---|---|
-| U4, U5, U6 | 3 | TI SN74LVC1T45DBVR (SOT-23-6) | A = 3V3 (MCU side), B = VCCB (GB side). U4 = SC (DIR from GPIO), U5 = SO (DIR tied to VCCA, A→B), U6 = SI (DIR tied to GND, B→A). |
+| U4, U5, U6 | 3 | TI SN74LVC1T45DBVR (SOT-23-6) | A = 3V3 (MCU side), B = VCCB (GB side). **DIR H = A→B, L = B→A** [SCES515N Table 7-1]. U4 = SC (DIR from GPIO), U5 = SO (DIR tied to VCCA), U6 = SI (DIR tied to GND). Pins: 1 VCCA, 2 GND, 3 A, 4 B, 5 DIR, 6 VCCB. |
 | R5–R7 | 3 | 100 Ω | In series on each B-side line, between the shifter and GB1. Limits contention current and ringing. |
-| R8, R9 | 2 | 100 kΩ | B-side pull-ups to VCCB on SC and SI, so these inputs don't float when no cable is connected. |
+| R8, R9 | 2 | 100 kΩ | B-side pull-ups to VCCB on SC and SI, so these inputs don't float when no cable is connected. The datasheet says data inputs "must have a logic HIGH or LOW level applied". |
+| R20 | 1 | 100 kΩ | **A-side** pull-up to 3V3 on SC (GP2). For a pin that changes direction, the datasheet asks for the **same** pull on both sides ("both pullup or both pulldown", SCES515N Table 8-2), and the clock idles high. |
+| R21 | 1 | 100 kΩ | A-side pull-down on SO (GP3), so U5's input is defined before firmware drives the pin (SO idles low). |
 | R10 | 1 | 10 kΩ | Pull-down on U4 DIR. The default direction is GB→MCU (receive), so a GPIO that isn't configured yet can't cause contention. |
 | C3–C8 | 6 | 100 nF | VCCA and VCCB decoupling for each shifter. |
 | JP1 | — | 3-pad solder jumper (PCB only) | Selects VCCB from +5V (default) or link pin 1. |
@@ -53,8 +55,8 @@ open-drain buffer. Not chosen: some receivers draw power from pin 4 and may fail
 
 | Ref | Qty | Part | Notes |
 |---|---|---|---|
-| U7 | 1 | TI TPS2553DBVR (SOT-23-6) | Current-limited VBUS switch, input from +5V (pin 40). EN is **active-high** on the TPS2553 (the TPS2552 is active-low). Use the auto-retry TPS2553, not the latch-off TPS2553-1. SOT-23-6 pins: 1 IN, 2 GND, 3 EN, 4 FAULT, 5 ILIM, 6 OUT (datasheet SLVS841G). |
-| R11 | 1 | 59 kΩ 1% | Current limit 400–500 mA. This is TI's own worked example for keeping the limit under 500 mA to protect an upstream supply (SLVS841G §9.2.1.2.2). The upstream supply here is the computer's USB port. |
+| U7 | 1 | TI TPS2553DBVR (SOT-23-6), **or** Diodes AP22653W6-7 (SOT26) | Current-limited VBUS switch, input from +5V (pin 40). Both parts have the **same pinout**: 1 IN, 2 GND, 3 EN (**active-high**), 4 FAULT, 5 ILIM, 6 OUT [SLVS841G; DS41186]. Avoid the active-low versions (TPS2552, AP22652) and the latch-off versions (TPS2553-1, AP22653A). |
+| R11 | 1 | 59 kΩ 1% | The same value works for either U7 part. TPS2553: 400–500 mA. AP22653: 361–464 mA, from Diodes' best-fit equations (min 28955/R^1.075, typ 30321/R^1.055, max 31033/R^1.031). TPS2553 figure: This is TI's own worked example for keeping the limit under 500 mA to protect an upstream supply (SLVS841G §9.2.1.2.2). The upstream supply here is the computer's USB port. |
 | R12 | 1 | 10 kΩ | Pull-up on the open-drain FAULT output to 3V3. The datasheet test conditions use 10 kΩ; its typical application uses 100 kΩ. Optional if the GPIO's internal pull-up is enabled. |
 | R13, R14 | 2 | 56 kΩ | Rp: CC1 and CC2 to +5V. Marks the port as a power source (default USB power). |
 | R15, R16 | 2 | 22 Ω | Series D+ / D−. The Pico-PIO-USB README says "Series 22ohm resitors are better". |
@@ -62,14 +64,14 @@ open-drain buffer. Not chosen: some receivers draw power from pin 4 and may fail
 | C9 | 1 | 150 µF, 16 V aluminium electrolytic (radial; low-ESR preferred). An aluminium-polymer electrolytic also works. **Not a film capacitor.** Polarised: + to host VBUS. | Bulk capacitance on host VBUS. 120 µF is the **minimum** (TI's typical application shows 120 µF on OUT, labelled "USB requirement"). 150 µF or 220 µF are standard values that are easier to find. Don't go below 120 µF. |
 | C10 | 1 | 100 nF ceramic | TPS2553 IN to GND, as close to the IC as possible (datasheet: "0.1µF or greater"). |
 | C11 | 1 | 1 µF ceramic | Optional local OUT capacitor next to the switch (the datasheet characterises switching with C_L = 1 µF). C9 is the bulk cap at the port. |
-| U8 | 1 | ST USBLC6-2SC6 (SOT-23-6) | ESD protection on D+ / D−. Optional but recommended for an exposed port. |
+| U8 | 1 | ST USBLC6-2SC6 (SOT-23-6) | ESD protection on D+ / D−. Pins: 1 & 6 = I/O1, 3 & 4 = I/O2, 2 = GND, 5 = VBUS (to host VBUS) [ST USBLC6-2 datasheet]. Optional but recommended for an exposed port. |
 
 ## Status NeoPixel
 
 | Ref | Qty | Part | Notes |
 |---|---|---|---|
 | LED1 | 1 | WS2812B (5050), or WS2812B-2020 if space is tight | Powered from +5V. |
-| U9 | 1 | TI SN74AHCT1G125DBVR (SOT-23-5) | 3.3V → 5V data buffer. VCC = +5V, OE tied to GND. |
+| U9 | 1 | TI SN74AHCT1G125DBVR (SOT-23-5) | 3.3V → 5V data buffer. VCC = +5V (operating range 4.5–5.5 V); TTL inputs, VIH 2 V, so it accepts 3.3 V logic. /OE tied to GND (enabled). Pins: 1 /OE, 2 A, 3 GND, 4 Y, 5 VCC [SCLS378P]. |
 | R19 | 1 | 330 Ω | In series on the data line, at the LED end. |
 | C12, C13 | 2 | 100 nF | LED and U9 decoupling. |
 
@@ -123,7 +125,7 @@ most passives, but a few parts need a larger package. See "Final PCB notes" belo
 | SN74LVC1T45DBVR (TI) | 1-bit dual-supply level translator | SOT-23-6 | 3 | U4, U5, U6 | 8 |
 | SN74LVC1G07DBVR (TI) | Open-drain buffer (MIDI OUT) | SOT-23-5 | 1 | U3 | 3 |
 | SN74AHCT1G125DBVR (TI) | 3.3V→5V buffer (NeoPixel data) | SOT-23-5 | 1 | U9 | 3 |
-| TPS2553DBVR (TI) | Current-limited USB power switch (active-high EN, auto-retry) | SOT-23-6 | 1 | U7 | 3 |
+| TPS2553DBVR (TI) **or** AP22653W6-7 (Diodes) | Current-limited USB power switch (active-high EN, constant-current/auto-recovery). The two are pin-compatible | SOT-23-6 / SOT26 | 1 | U7 | 3 |
 | USBLC6-2SC6 (ST) | USB D+/D− ESD protection | SOT-23-6 | 1 | U8 | 3 |
 | H11L1M (onsemi) | Schmitt-trigger opto (MIDI IN) | DIP-6 (or H11L1SM SMD) | 1 | U2 | 2 |
 | 1N4148 | Small-signal diode | DO-35 (or 1N4148W SOD-123) | 1 | D1 | 5 |
@@ -152,7 +154,7 @@ most passives, but a few parts need a larger package. See "Final PCB notes" belo
 | 10 kΩ | 2 | R10, R12 | 10 |
 | 15 kΩ | 2 | R17, R18 | 10 |
 | 56 kΩ | 2 | R13, R14 | 10 |
-| 100 kΩ | 2 | R8, R9 | 10 |
+| 100 kΩ | 4 | R8, R9, R20, R21 | 10 |
 | 59 kΩ **1%** | 1 | R11 | 5 |
 
 ### Capacitors
@@ -183,7 +185,7 @@ which is the 0.95 mm side; the SC70 side is 0.65 mm and too small. Line up pin 1
 | — | 5 = no connection; leave its header pin unwired |
 
 For U3 (SN74LVC1G07) and U9 (SN74AHCT1G125), chip pin 5 is VCC, so VCC comes out on **header 6**.
-The pinout here is from memory; confirm it in each datasheet before you wire it. The order
+This is confirmed in both datasheets (SCES296AG, SCLS378P). The order
 part numbers are the DBV (SOT-23) versions. Don't confuse them with the DCK (SC70) versions, although
 those would fit the SC70 side of the same breakout.
 

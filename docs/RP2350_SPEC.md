@@ -131,14 +131,15 @@ side, with **VCCB = +5V** (default) or link pin 1, chosen by solder jumper JP1.
 
 | Signal | Shifter | A side | B side | DIR | Extras |
 |---|---|---|---|---|---|
-| SC (clock) | U4 | GP2 | R5 100 Ω → GB1 pin 5 | **GP5**, with R10 10 kΩ pull-down | R8 100 kΩ B-side pull-up to VCCB |
-| SO (data to GB) | U5 | GP3 | R6 100 Ω → GB1 pin 2 | tied to VCCA (A→B) | — |
+| SC (clock) | U4 | GP2 | R5 100 Ω → GB1 pin 5 | **GP5**, with R10 10 kΩ pull-down | R8 100 kΩ B-side pull-up to VCCB; R20 100 kΩ A-side pull-up to 3V3 |
+| SO (data to GB) | U5 | GP3 | R6 100 Ω → GB1 pin 2 | tied to VCCA (A→B) | R21 100 kΩ A-side pull-down |
 | SI (data from GB) | U6 | GP4 | R7 100 Ω ← GB1 pin 3 | tied to GND (B→A) | R9 100 kΩ B-side pull-up to VCCB |
 
 - Keep the **link-socket pin mapping from the current KiCad schematic**: socket pin 2 carries MCU
   data-out, socket pin 3 carries MCU data-in, pin 5 is clock and pin 6 is GND [DS KiCad]. A standard link
   cable crosses SO and SI, so check this against the working prototype before laying out the PCB.
-- DIR logic: **high = A→B (MCU drives), low = B→A (GB drives)** (**verify** against the SN74LVC1T45 datasheet).
+- DIR logic: **high = A→B (MCU drives), low = B→A (GB drives)** [DS SCES515N Table 7-1]. DIR is referenced to VCCA, so it takes 3.3 V logic.
+- Each shifter's input pins are always active and "must have a logic HIGH or LOW level applied" [DS]. Hence the pull-ups and pull-downs above. For the direction-changing SC line, the datasheet asks for the same pull on both sides [DS Table 8-2]; both are pull-ups, because the clock idles high.
   The pull-down makes the power-up state "receive", so the shifter can never fight a Game Boy that is driving the line.
 - The clock changes direction by mode: it is an output in 6 modes and an **input in LSDJ Master Sync**
   [CODE `Mode_LSDJ_MasterSync.ino:18`]. See §6.4 for the switching sequence.
@@ -147,15 +148,20 @@ side, with **VCCB = +5V** (default) or link pin 1, chosen by solder jumper JP1.
 - GB1 pin 1 (Game Boy VCC) goes only to JP1. Pin 4 (SD) is not connected.
 
 ### 4.7 USB host port (J3, U7 TPS2553, U8 USBLC6-2SC6)
-- **U7 TPS2553DBVR** [DS SLVS841G]: 1 IN = +5V (C10 100 nF next to it), 2 GND,
+- **U7 TPS2553DBVR, or the pin-compatible Diodes AP22653W6-7** [DS SLVS841G; DS41186]: 1 IN = +5V (C10 100 nF next to it), 2 GND,
   3 EN = GP10 (**active-high**), 4 FAULT = GP11 (open-drain, R12 10 kΩ to 3V3),
   5 ILIM = R11 59 kΩ 1% to GND, 6 OUT = host VBUS (C11 1 µF, C9 150 µF).
-- The TPS2553 retries automatically after a fault and blocks reverse current from OUT back to IN [DS].
+- Both parts current-limit (constant-current) rather than latching off, report faults on FAULT after a deglitch delay (TPS2553 7.5 ms typ, AP22653 6 ms typ), and block reverse current [DS].
+- Differences that matter here [DS]:
+  - Operating input range: AP22653 **3.0–5.5 V** (absolute max 6 V); TPS2553 2.5–6.5 V (absolute max 7 V). 5 V USB is within both.
+  - The AP22653 discharges its output through 600 Ω when disabled.
+  - With R11 = 59 kΩ: AP22653 limit 361–464 mA; TPS2553 400–500 mA.
+  - The AP22653 datasheet recommends 0.01–0.1 µF plus ≥10 µF on IN (C10 + the C14 10 µF rail cap), and 0.1–4.7 µF ceramic plus 120 µF on OUT (C11 + C9).
 - **J3 (breadboard: SparkFun USB-C Vertical Breakout).** Remove its R1/R2 5.1 kΩ CC pull-downs [DS SparkFun schematic]. Then fit:
   - CC1 → R13 56 kΩ → +5V, and CC2 → R14 56 kΩ → +5V;
   - D+ → R15 22 Ω → GP6, and D− → R16 22 Ω → GP7;
   - R17/R18 15 kΩ from D+ and D− to GND (optional, see below);
-  - U8 on D+/D− next to the connector.
+  - U8 on D+/D− next to the connector, with its VBUS pin (5) on host VBUS.
 
   The final PCB uses a board-mount 16-pin USB 2.0 receptacle; see the BOM's Final PCB notes.
 - **D− must be D+ + 1**, which is Pico-PIO-USB's default `PIO_USB_PINOUT_DPDM` [DS Pico-PIO-USB source].
@@ -200,10 +206,11 @@ Free for later use: GP12–GP22 on the headers, and GP24–35 and GP43–45 on t
 | Part | Pin 1 | 2 | 3 | 4 | 5 | 6 | Status |
 |---|---|---|---|---|---|---|---|
 | TPS2553 (DBV) | IN | GND | EN | FAULT | ILIM | OUT | [DS] |
-| SN74LVC1T45 (DBV) | VCCA | GND | A | B | DIR | VCCB | **verify** |
-| SN74LVC1G07 (DBV) | NC | A | GND | Y | VCC | — | **verify** |
-| SN74AHCT1G125 (DBV) | /OE | A | GND | Y | VCC | — | **verify** |
-| USBLC6-2SC6 | I/O1 | GND | I/O2 | I/O2 | VBUS | I/O1 | **verify** |
+| SN74LVC1T45 (DBV) | VCCA | GND | A | B | DIR | VCCB | [DS SCES515N] |
+| SN74LVC1G07 (DBV) | NC | A | GND | Y | VCC | — | [DS SCES296AG] |
+| SN74AHCT1G125 (DBV) | /OE | A | GND | Y | VCC | — | [DS SCLS378P] |
+| USBLC6-2SC6 | I/O1 | GND | I/O2 | I/O2 | VBUS | I/O1 | [DS ST USBLC6-2] |
+| AP22653 (SOT26) | IN | GND | EN | FAULT | ILIM | OUT | [DS DS41186] |
 | H11L1M (DIP-6) | anode | cathode | NC | Vo | GND | VCC | [DS KiCad symbol] |
 
 5-pin parts on the SOT-23-6 breakout: chip pin 5 lands on **header 6**, and header 5 is not connected (see BOM).
@@ -363,8 +370,6 @@ Work in this order. Each step must pass before the next one starts.
 
 | Item | Owner / how to close |
 |---|---|
-| SN74LVC1T45 pinout and DIR polarity (§4.6, §4.11) | Upload the datasheet |
-| SN74LVC1G07, SN74AHCT1G125, USBLC6-2SC6 pinouts | Datasheets, or check at T1/T4/T6 |
 | RP2350 datasheet: pad table, 5 V-tolerance conditions, default pulls | Upload the GPIO/pad section |
 | Link-socket SO/SI mapping vs cable crossing (§4.6) | Check against the working prototype |
 | Game Boy input-high threshold at 3.3 V vs 5 V drive | No primary source known; test at T7, using VCCB from link pin 1 |
@@ -381,6 +386,9 @@ Documents supplied by the project owner, or read directly from source:
 - Waveshare RP2350B-Plus-W schematic and wiki page.
 - VCC-GND YD-RP2040 2022-V1.1 schematic (the earlier candidate board).
 - TI TPS2552/TPS2553 datasheet, SLVS841G.
+- Diodes AP22652/AP22653/AP22652A/AP22653A datasheet, DS41186 Rev. 5-2.
+- TI SN74LVC1T45 datasheet, SCES515N. TI SN74LVC1G07 datasheet, SCES296AG. TI SN74AHCT1G125 datasheet, SCLS378P.
+- ST USBLC6-2 datasheet.
 - MIDI Manufacturers Association CA-033, *MIDI 1.0 Electrical Specification Update* (2014).
 - SparkFun USB C Vertical Breakout schematic, v01.
 - Pico-PIO-USB, github.com/sekigon-gonnoc/Pico-PIO-USB (`README.md`, `src/pio_usb_configuration.h`, `src/pio_usb.c`, `src/usb_tx.pio.h`).
@@ -390,5 +398,4 @@ Documents supplied by the project owner, or read directly from source:
 
 Secondary sources (not primary documents):
 - Raspberry Pi's RP2350 A4 announcement (5 V tolerance, E9 fix), as reported by Hackaday and Hackster.
-- TI SN74LVC1T45 datasheet SCES515N excerpts, as returned by web search.
 - TI E2E / SCEA147 on TXS/TXB oscillation (why those shifters weren't chosen).
