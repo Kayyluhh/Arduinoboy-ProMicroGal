@@ -33,6 +33,7 @@ distributor before ordering. Items marked **verify** are from memory and not con
 | U3 | 1 | TI SN74LVC1G07DBVR (SOT-23-5) | Open-drain buffer. VCC = 3V3. The input and open-drain output accept up to 5.5 V (VO max 5.5 V); IOL 16 mA at 3 V, so the ≈5 mA loop current is well within rating. Pins: 1 NC, 2 A, 3 GND, 4 Y, 5 VCC [SCES296AG]. Input = UART TX. |
 | R3 | 1 | 220 Ω | RA: +5V → source pin (Ring for Type A). |
 | R4 | 1 | 220 Ω | RC: sink pin (Tip for Type A) → U3 output. |
+| R22 | 1 | 10 kΩ | Pull-up from GP0/U3 input to 3V3. Every RP2350 GPIO **resets with its pull-down on** [RP2350 DS Table 1674], which would turn U3 on and send a long "0" (garbage) to the connected MIDI device during boot. 10 kΩ beats the 36–113 kΩ internal pull-down (≥2.58 V, above VIH 2 V). |
 | C2 | 1 | 100 nF | U3 decoupling. |
 
 Alternative from the MIDI spec (CA-033) for 3.3V: RA = 33 Ω **0.5 W** to 3V3, RC = 10 Ω, still driven by an
@@ -45,8 +46,8 @@ open-drain buffer. Not chosen: some receivers draw power from pin 4 and may fail
 | U4, U5, U6 | 3 | TI SN74LVC1T45DBVR (SOT-23-6) | A = 3V3 (MCU side), B = VCCB (GB side). **DIR H = A→B, L = B→A** [SCES515N Table 7-1]. U4 = SC (DIR from GPIO), U5 = SO (DIR tied to VCCA), U6 = SI (DIR tied to GND). Pins: 1 VCCA, 2 GND, 3 A, 4 B, 5 DIR, 6 VCCB. |
 | R5–R7 | 3 | 100 Ω | In series on each B-side line, between the shifter and GB1. Limits contention current and ringing. |
 | R8, R9 | 2 | 100 kΩ | B-side pull-ups to VCCB on SC and SI, so these inputs don't float when no cable is connected. The datasheet says data inputs "must have a logic HIGH or LOW level applied". |
-| R20 | 1 | 100 kΩ | **A-side** pull-up to 3V3 on SC (GP2). For a pin that changes direction, the datasheet asks for the **same** pull on both sides ("both pullup or both pulldown", SCES515N Table 8-2), and the clock idles high. |
-| R21 | 1 | 100 kΩ | A-side pull-down on SO (GP3), so U5's input is defined before firmware drives the pin (SO idles low). |
+| R20 | 1 | **10 kΩ** | **A-side** pull-up to 3V3 on SC (GP2). For a pin that changes direction, the datasheet asks for the **same** pull on both sides ("both pullup or both pulldown", SCES515N Table 8-2), and the clock idles high. 10 kΩ, not 100 kΩ, so it overrides the RP2350's reset-state pull-down (36–113 kΩ). |
+| R21 | — | 100 kΩ (**not fitted**) | A-side pull-down on SO (GP3). Not needed: the RP2350's reset-state pull-down already holds GP3 low [RP2350 DS Table 1674]. Leave the footprint on the PCB. |
 | R10 | 1 | 10 kΩ | Pull-down on U4 DIR. The default direction is GB→MCU (receive), so a GPIO that isn't configured yet can't cause contention. |
 | C3–C8 | 6 | 100 nF | VCCA and VCCB decoupling for each shifter. |
 | JP1 | — | 3-pad solder jumper (PCB only) | Selects VCCB from +5V (default) or link pin 1. |
@@ -60,7 +61,7 @@ open-drain buffer. Not chosen: some receivers draw power from pin 4 and may fail
 | R12 | 1 | 10 kΩ | Pull-up on the open-drain FAULT output to 3V3. The datasheet test conditions use 10 kΩ; its typical application uses 100 kΩ. Optional if the GPIO's internal pull-up is enabled. |
 | R13, R14 | 2 | 56 kΩ | Rp: CC1 and CC2 to +5V. Marks the port as a power source (default USB power). |
 | R15, R16 | 2 | 22 Ω | Series D+ / D−. The Pico-PIO-USB README says "Series 22ohm resitors are better". |
-| R17, R18 | 2 | 15 kΩ | Host pull-downs on D+ / D− at the USB 2.0 value. Optional: Pico-PIO-USB already turns on the internal pull-downs (`gpio_pull_down()` in `pio_usb_host_add_port`). Put the footprints on the PCB. On the breadboard, try first with them left off. |
+| R17, R18 | 2 | 15 kΩ | Host pull-downs on D+ / D−. **Breadboard:** leave off (Pico-PIO-USB turns on the internal pull-downs). **Final PCB: fit them.** The RP2350's GPIO pull-downs are **36–113 kΩ** [RP2350 DS Table 1683], not the 14.25–15.75 kΩ a USB port uses (the RP2350's own USB PHY pull-down spec, Table 1684). Firmware turns the internal pulls off when these are fitted (spec §4.7). |
 | C9 | 1 | 150 µF, 16 V aluminium electrolytic (radial; low-ESR preferred). An aluminium-polymer electrolytic also works. **Not a film capacitor.** Polarised: + to host VBUS. | Bulk capacitance on host VBUS. 120 µF is the **minimum** (TI's typical application shows 120 µF on OUT, labelled "USB requirement"). 150 µF or 220 µF are standard values that are easier to find. Don't go below 120 µF. |
 | C10 | 1 | 100 nF ceramic | TPS2553 IN to GND, as close to the IC as possible (datasheet: "0.1µF or greater"). |
 | C11 | 1 | 1 µF ceramic | Optional local OUT capacitor next to the switch (the datasheet characterises switching with C_L = 1 µF). C9 is the bulk cap at the port. |
@@ -151,10 +152,10 @@ most passives, but a few parts need a larger package. See "Final PCB notes" belo
 | 220 Ω | 3 | R1, R3, R4 | 10 |
 | 330 Ω | 1 | R19 | 10 |
 | 1 kΩ | 1 | R2 | 10 |
-| 10 kΩ | 2 | R10, R12 | 10 |
-| 15 kΩ | 2 | R17, R18 | 10 |
+| 10 kΩ | 4 | R10, R12, R20, R22 | 10 |
+| 15 kΩ | 2 (PCB only) | R17, R18 | order with PCB parts |
 | 56 kΩ | 2 | R13, R14 | 10 |
-| 100 kΩ | 4 | R8, R9, R20, R21 | 10 |
+| 100 kΩ | 2 (+R21 not fitted) | R8, R9 | 10 |
 | 59 kΩ **1%** | 1 | R11 | 5 |
 
 **Using resistors you already have.** None of these values is critical to the exact ohm:
@@ -163,10 +164,11 @@ most passives, but a few parts need a larger package. See "Final PCB notes" belo
 |---|---|---|---|
 | R11 | 59 kΩ 1% | 56, 62 or 68 kΩ | Sets the U7 current limit. From the datasheet equations: 56 kΩ gives TPS2553 422–522 mA, AP22653 382–489 mA; 68 kΩ gives 347–435 / 310–400 mA. Don't go below 56 kΩ, or the maximum climbs past ≈500 mA. |
 | R13, R14 | 56 kΩ | 47 or 68 kΩ | USB-C Rp pull-ups. With a device's 5.1 kΩ, the CC pin sits at 0.49 V (47 kΩ) or 0.35 V (68 kΩ), still the "default USB power" level. That threshold (about 0.66 V) is from memory of the USB Type-C spec, so treat it as not yet checked. |
-| R17, R18 | 15 kΩ | leave off | Optional. The USB host library enables the internal pull-downs. |
+| R17, R18 | 15 kΩ | leave off on the breadboard | Fit on the PCB (see the R17/R18 row above). |
 | R15, R16 | 22 Ω | 27–33 Ω | USB series resistors. |
 | R19 | 330 Ω | 220–470 Ω | NeoPixel data series resistor. |
-| R8, R9, R20, R21 | 100 kΩ | 47–100 kΩ | Weak pull-ups/downs. |
+| R8, R9 | 100 kΩ | 47–100 kΩ | Weak B-side pull-ups. |
+| R20, R22 | 10 kΩ | 4.7–10 kΩ | Must override the internal 36–113 kΩ pull-down. |
 | R1, R3, R4 | 220 Ω | keep 220 Ω | Set by the MIDI spec (CA-033). |
 
 **Prototype #1, as built** (on-hand substitutes chosen by the owner):
@@ -177,7 +179,7 @@ most passives, but a few parts need a larger package. See "Final PCB notes" belo
 | R13, R14 | 68 kΩ (same value on both CC pins) | CC still reads "default USB power" (≈0.35 V on a 5.1 kΩ Rd). |
 | R11 | 68 kΩ | Host-port limit 347–435 mA (TPS2553) or 310–400 mA (AP22653). If a controller trips it, change to 56 kΩ. |
 | C14 | 10 µF 16 V, ceramic or electrolytic | Electrolytic: + to +5V. |
-| R17, R18 | 15 kΩ ordered | Fit only if a device won't enumerate without them. Stopgap: **10 kΩ + 5.1 kΩ in series = 15.1 kΩ**, preferred over 10 kΩ + 4.7 kΩ = 14.7 kΩ. All resistors used are 1%. |
+| R17, R18 | not fitted on the breadboard; 15 kΩ ordered with the PCB parts | If a device won't enumerate, fit **10 kΩ + 5.1 kΩ in series = 15.1 kΩ** (preferred over 10 kΩ + 4.7 kΩ = 14.7 kΩ). All resistors used are 1%. |
 
 ### Capacitors
 

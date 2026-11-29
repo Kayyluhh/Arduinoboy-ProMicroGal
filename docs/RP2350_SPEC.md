@@ -74,7 +74,8 @@ How to read this document. Each technical statement is one of:
 - Buttons: BOOT and RESET only. There is no user button.
 - Onboard USB-C has 5.1 kΩ pull-downs on CC (R3/R7), so it works as a **device only**.
 - Other onboard pin use: GPIO46 = VSYS sense, GPIO47 = PSRAM CS.
-- ADC-capable pins are **GPIO40–47**. These are **not 5 V-tolerant**, so the design uses none of them.
+- ADC-capable pins are **GPIO40–47**. These are standard pads, **not 5 V-tolerant** (absolute max IOVDD + 0.5 V), so the design uses none of them. GPIO0–39 on the RP2350B are "Digital IO (FT)" [DS RP2350 Table 1674, Table 1680].
+- **Every GPIO resets with its pull-down enabled** [DS Table 1674]. GPIO pull-up is 32–86 kΩ and pull-down 36–113 kΩ at IOVDD 3.3 V [DS Table 1683]. Erratum E9 (pull-down/leakage) affects **A2 only** and is fixed from A3 [DS Appendix C.2.1, D.5.1], so it doesn't apply to this A4 board.
 - Header pins 31/32/34 are GP40/41/42. On a standard Pico these are GP26/27/28.
 
 ### 4.2 Power
@@ -115,6 +116,7 @@ Many computer ports supply more than that, but it isn't guaranteed. Mitigations,
 - **+5V → R3 220 Ω → J2 Ring** (source, Type A).
 - **J2 Tip → R4 220 Ω → U3 output (Y)** (sink, Type A).
 - U3: VCC = 3V3, input A = GP0 (UART0 TX). UART idle-high → output off → no current → logic 1. TX low → output pulls low → current flows → logic 0, which is correct MIDI polarity.
+- **R22 10 kΩ pull-up on GP0.** Without it, GP0's reset-state pull-down would turn U3 on and drive a long "0" into the connected MIDI device until the UART starts. 10 kΩ against 36–113 kΩ gives ≥2.58 V, above U3's VIH of 2 V [DS].
 - Why an open-drain buffer: the TX pin never connects to the 5 V loop, and CA-033 expects an
   open-collector/open-drain buffer for short-circuit protection [DS CA-033 p.5].
 - J2 sleeve = GND.
@@ -131,8 +133,8 @@ side, with **VCCB = +5V** (default) or link pin 1, chosen by solder jumper JP1.
 
 | Signal | Shifter | A side | B side | DIR | Extras |
 |---|---|---|---|---|---|
-| SC (clock) | U4 | GP2 | R5 100 Ω → GB1 pin 5 | **GP5**, with R10 10 kΩ pull-down | R8 100 kΩ B-side pull-up to VCCB; R20 100 kΩ A-side pull-up to 3V3 |
-| SO (data to GB) | U5 | GP3 | R6 100 Ω → GB1 pin 2 | tied to VCCA (A→B) | R21 100 kΩ A-side pull-down |
+| SC (clock) | U4 | GP2 | R5 100 Ω → GB1 pin 5 | **GP5**, with R10 10 kΩ pull-down | R8 100 kΩ B-side pull-up to VCCB; R20 **10 kΩ** A-side pull-up to 3V3 (overrides the reset pull-down) |
+| SO (data to GB) | U5 | GP3 | R6 100 Ω → GB1 pin 2 | tied to VCCA (A→B) | R21 not fitted (the reset pull-down holds GP3 low) |
 | SI (data from GB) | U6 | GP4 | R7 100 Ω ← GB1 pin 3 | tied to GND (B→A) | R9 100 kΩ B-side pull-up to VCCB |
 
 - Keep the **link-socket pin mapping from the current KiCad schematic**: socket pin 2 carries MCU
@@ -160,15 +162,15 @@ side, with **VCCB = +5V** (default) or link pin 1, chosen by solder jumper JP1.
 - **J3 (breadboard: SparkFun USB-C Vertical Breakout).** Remove its R1/R2 5.1 kΩ CC pull-downs [DS SparkFun schematic]. Then fit:
   - CC1 → R13 56 kΩ → +5V, and CC2 → R14 56 kΩ → +5V;
   - D+ → R15 22 Ω → GP6, and D− → R16 22 Ω → GP7;
-  - R17/R18 15 kΩ from D+ and D− to GND (optional, see below);
+  - R17/R18 15 kΩ from D+ and D− to GND (PCB: fitted; breadboard: left off, see below);
   - U8 on D+/D− next to the connector, with its VBUS pin (5) on host VBUS.
 
   The final PCB uses a board-mount 16-pin USB 2.0 receptacle; see the BOM's Final PCB notes.
 - **D− must be D+ + 1**, which is Pico-PIO-USB's default `PIO_USB_PINOUT_DPDM` [DS Pico-PIO-USB source].
 - About the D+/D− pull-downs: the library already enables the internal pull-downs
-  (`gpio_pull_down()`) [DS]. Fit R17/R18 only if devices fail to enumerate without them.
-  If they are fitted, the internal pull-downs end up in parallel with them. Assuming roughly 50 kΩ internal (**verify** against the RP2350 datasheet), that gives about 11.6 kΩ, below USB's 15 kΩ ±5%.
-  It is very likely still functional, but to stay within spec the firmware should call `gpio_disable_pulls()` on GP6/GP7 after `configure_pio_usb()` whenever R17/R18 are fitted (make it a build flag).
+  (`gpio_pull_down()`) [DS]. Those GPIO pull-downs are **36–113 kΩ** [DS RP2350 Table 1683], not the 14.25–15.75 kΩ a USB port uses (the RP2350's own USB PHY pull-down, Table 1684).
+  - **Breadboard:** leave R17/R18 off. Pico-PIO-USB lists no pull-down requirement, and a device's 1.5 kΩ pull-up still reads clearly high against 36–113 kΩ.
+  - **Final PCB:** fit R17/R18 (15 kΩ, 1%) for a spec-compliant port. In parallel with the internal pulls they would give about 10.6–13.3 kΩ, so the firmware calls `gpio_disable_pulls()` on GP6/GP7 after `configure_pio_usb()` when they are fitted (build flag).
 - **VBUS is always on** (EN high) once firmware is running. This is common practice but not strictly
   USB-C compliant, which would require switching VBUS on only after a device is detected. That
   compliance upgrade is a PCB-revision option (e.g. TI TPS25810), not a breadboard requirement.
@@ -221,9 +223,10 @@ Free for later use: GP12–GP22 on the headers, and GP24–35 and GP43–45 on t
 
 ## 5. Electrical rules
 1. Nothing above 3.3 V connects to an RP2350 pin, including through pull-ups. Every 5 V interface goes through U2, U3, U4–U6, U8 or U9.
-2. A4-stepping 5 V tolerance is a **safety margin only**; the design does not rely on it. Raspberry
-   Pi also states that 5 V must not be applied while IOVDD is off (per its A4 announcement, as reported in secondary sources).
+2. 5 V tolerance is a **safety margin only**; the design does not rely on it. The datasheet allows up to 5.5 V on FT pins **only while IOVDD is 3.3 V**. With IOVDD at 0 V the limit is 3.63 V [DS RP2350 Table 1680, Table 1673].
 3. No ADC pins (GPIO40–47) are used for anything that touches the Game Boy or MIDI.
+4. Assume every GPIO starts with its pull-down on (reset state). Any line where that would do harm gets an external pull that overrides it (R20, R22), sized against the 36–113 kΩ internal value.
+5. Total current sourced by all GPIOs ≤ 100 mA, and sunk ≤ 100 mA [DS Table 1683]. The design's GPIO loads are a few mA.
 
 ---
 
@@ -251,7 +254,7 @@ Free for later use: GP12–GP22 on the headers, and GP24–35 and GP43–45 on t
 ### 6.2 Core and PIO allocation
 - **core0:** `setup()`/`loop()`, which runs the Arduinoboy modes, the Game Boy bit-banging, UART MIDI and USB device.
 - **core1:** `setup1()`/`loop1()`, which runs `USBHost.begin(1)` and `USBHost.task()`. This is Adafruit's pattern, so the PIO-USB bit-banging happens on core1 [DS Adafruit TinyUSB `serial_host_bridge.ino`].
-- PIO blocks (the RP2350 has 3):
+- PIO blocks (the RP2350 has 3 identical blocks with 4 state machines each [DS RP2350 §11]):
 
   | Block | User | Notes |
   |---|---|---|
@@ -376,7 +379,6 @@ Work in this order. Each step must pass before the next one starts.
 
 | Item | Owner / how to close |
 |---|---|
-| RP2350 datasheet: pad table, 5 V-tolerance conditions, default pulls | Upload the GPIO/pad section |
 | Link-socket SO/SI mapping vs cable crossing (§4.6) | Check against the working prototype |
 | Game Boy input-high threshold at 3.3 V vs 5 V drive | No primary source known; test at T7, using VCCB from link pin 1 |
 | Which PIO block the radio driver claims (§6.2) | Check at T6 |
@@ -391,6 +393,7 @@ Work in this order. Each step must pass before the next one starts.
 Documents supplied by the project owner, or read directly from source:
 - Waveshare RP2350B-Plus-W schematic and wiki page.
 - VCC-GND YD-RP2040 2022-V1.1 schematic (the earlier candidate board).
+- Raspberry Pi RP2350 datasheet, RP-008373-DS-4 (Tables 1673, 1674, 1680, 1683, 1684; Appendix C.2.1, D.5.1; §11).
 - TI TPS2552/TPS2553 datasheet, SLVS841G.
 - Diodes AP22652/AP22653/AP22652A/AP22653A datasheet, DS41186 Rev. 5-2.
 - TI SN74LVC1T45 datasheet, SCES515N. TI SN74LVC1G07 datasheet, SCES296AG. TI SN74AHCT1G125 datasheet, SCLS378P.
@@ -403,5 +406,4 @@ Documents supplied by the project owner, or read directly from source:
 - This repository: `ProMicroGal_KiCad/Arduinoboy.pdf` and the `Arduinoboy/` firmware.
 
 Secondary sources (not primary documents):
-- Raspberry Pi's RP2350 A4 announcement (5 V tolerance, E9 fix), as reported by Hackaday and Hackster.
 - TI E2E / SCEA147 on TXS/TXB oscillation (why those shifters weren't chosen).
