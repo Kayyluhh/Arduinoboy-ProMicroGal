@@ -329,6 +329,19 @@ Add an `#elif defined(ARDUINO_ARCH_RP2040)` branch next to the existing per-boar
 - **FAULT handling:** FAULT is deglitched in both directions (AP22653 t_BLANK 2–20 ms; TPS2553 3–11 ms) [DS], so it is ignored for **25 ms after every EN rising edge**. The quick-retry window is 75 ms. Without this blanking, a latch-off part's FAULT, still low from before an EN pulse, would use up all the retries within milliseconds. The host tests caught this.
 - Pico-PIO-USB 0.7.3 is **vendored in `lib/Pico-PIO-USB`** without its `depends=Adafruit TinyUSB Library` line, because arduino-pico already bundles Adafruit TinyUSB and a second copy would conflict.
 
+### 6.7A Lessons from wozlol's RP2040 Host Edition
+[github.com/wozlol/arduinoboy-RP2040-USB_MIDI_Host](https://github.com/wozlol/arduinoboy-RP2040-USB_MIDI_Host) (GPL-2.0, read for reference; no code copied) is an RP2040 Arduinoboy with a PIO-USB MIDI host, so its notes are field evidence for this design:
+- **Saving settings can hang the box.** `EEPROM.commit()` disables interrupts and waits for the other core to pause. If core1 is mid PIO-USB transfer it may never answer; wozlol added a core1 liveness check that skips the commit. **Here:** once the host runs, `EEPROM_COMMIT()` asks core1 to commit between `USBHost.task()` calls, and core0 waits at most 500 ms (`rpEepromCommit()` in `UsbHost_RP2350.ino`). Bench check: the host port's devices are paused during the flash write (tens of ms); confirm a controller survives a mode change.
+- **15 kΩ pull-downs.** wozlol lists two 15 kΩ D+/D− pull-downs as **required** for its host port. This supports fitting R17/R18. On the breadboard, fit them (10 kΩ + 5.1 kΩ) as soon as any device misbehaves.
+- **Clock speed.** It requires 120 or 240 MHz and recommends 240 MHz "for maximum MIDI controller compatibility" (on RP2040). This build uses 144 MHz. If controllers enumerate unreliably at T6, try 240 MHz (an overclock on RP2350, rated 150 MHz) as a test.
+
+### 6.7B Web editor
+The no-install editor at [woz.lol/arduinoboy](https://woz.lol/arduinoboy/) (source: `WebEditor/` in the repository above) speaks the **original Arduinoboy programmer protocol** (`F0 69 <cmd> … <checksum> F7`, the 65-byte memory image), the same one the Max editor uses. This firmware's `Mode_Programmer.ino` is unchanged, so the editor is expected to work over USB-MIDI:
+- The ports are picked by hand from dropdowns; the editor doesn't match port names.
+- It sends ENTER_PROGRAMMER from any mode. All 7 modes check for programmer sysex on `serial`, which on RP2350 includes USB-MIDI.
+- It needs a browser with Web MIDI and sysex: Chrome, Edge or Firefox, not Safari.
+- Verify at T9.
+
 ### 6.8 Settings storage
 - arduino-pico emulates EEPROM in flash. Call `EEPROM.begin(256)` before first use, and call **`EEPROM.commit()` after writes**,
   because nothing is saved until then [DS arduino-pico `eeprom.rst`]. Add `commit()` to:

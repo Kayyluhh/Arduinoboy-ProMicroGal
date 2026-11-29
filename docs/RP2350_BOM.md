@@ -179,7 +179,7 @@ most passives, but a few parts need a larger package. See "Final PCB notes" belo
 | R13, R14 | 68 kΩ (same value on both CC pins) | CC still reads "default USB power" (≈0.35 V on a 5.1 kΩ Rd). |
 | R11 | 68 kΩ | Host-port limit 347–435 mA (TPS2553) or 310–400 mA (AP22653). If a controller trips it, change to 56 kΩ. |
 | C14 | 10 µF 16 V, ceramic or electrolytic | Electrolytic: + to +5V. |
-| R17, R18 | not fitted on the breadboard; 15 kΩ ordered with the PCB parts | If a device won't enumerate, fit **10 kΩ + 5.1 kΩ in series = 15.1 kΩ** (preferred over 10 kΩ + 4.7 kΩ = 14.7 kΩ). All resistors used are 1%. |
+| R17, R18 | 15 kΩ ordered with the PCB parts; breadboard: 10 kΩ + 5.1 kΩ | wozlol's RP2040 host port lists these as **required**, so fit **10 kΩ + 5.1 kΩ in series = 15.1 kΩ** at the first sign of an enumeration problem (or from the start). All resistors used are 1%. |
 
 ### Capacitors
 

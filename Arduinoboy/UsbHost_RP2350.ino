@@ -17,6 +17,32 @@ RpPacketRing rpHostOut;
 volatile bool rpHostMidiMounted = false;
 volatile bool rpHostFault = false;
 
+// ---- Settings commit (see EEPROM_COMMIT in Board_RP2350.h) -------------------
+static volatile bool rpHostLoopRunning = false;      // core1 is in loop1()
+static volatile bool rpCommitRequested = false;      // core0 -> core1
+static uint32_t rpCommitsSkipped = 0;                // core1 didn't answer in time
+
+bool rpEepromCommit()
+{
+  if (!rpHostLoopRunning) { EEPROM.commit(); return true; }   // core1 not hosting yet
+  rpCommitRequested = true;
+  const uint32_t start = millis();
+  while (rpCommitRequested) {
+    if (millis() - start > RP_COMMIT_WAIT_MS) {
+      rpCommitsSkipped++;                            // core1 stuck: skip rather than hang.
+      return false;                                  // The request stays set, so core1
+    }                                                // saves when it recovers.
+  }
+  return true;
+}
+
+static void rpServiceCommit()                         // core1, between host tasks
+{
+  if (!rpCommitRequested) return;
+  EEPROM.commit();                                   // pauses core0 briefly, which is safe there
+  rpCommitRequested = false;
+}
+
 #if defined(CFG_TUH_RPI_PIO_USB) && CFG_TUH_RPI_PIO_USB
 #include "pio_usb.h"
 
@@ -143,14 +169,18 @@ void setup1()
   USBHost.begin(1);
 
   rpPowerOn();                                   // power the port only once the host stack runs
+  rpHostLoopRunning = true;
 }
 
 void loop1()
 {
   USBHost.task();
+  rpServiceCommit();
   rpHostSendQueued();
   rpPowerService();
 }
 
+#else  // no PIO-USB host in this build
+bool rpEepromCommit() { EEPROM.commit(); return true; }
 #endif // CFG_TUH_RPI_PIO_USB
 #endif // USE_RP2350

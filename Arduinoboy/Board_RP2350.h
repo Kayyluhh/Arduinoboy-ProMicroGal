@@ -71,7 +71,16 @@ static inline void gbSet(uint32_t clockLevel, uint32_t outLevel)
 typedef struct { uint8_t header; uint8_t byte1; uint8_t byte2; uint8_t byte3; } midiEventPacket_t;
 
 // ---- Settings persistence -------------------------------------------------
-#define EEPROM_COMMIT() EEPROM.commit()
+// EEPROM.commit() disables interrupts and then waits for the other core to
+// pause. If core1 is in the middle of a PIO-USB transfer it may never answer,
+// and the whole box hangs (seen in practice in wozlol's RP2040 Host Edition).
+// So once the USB host runs, the commit is done by core1 between host tasks;
+// core0 waits up to RP_COMMIT_WAIT_MS and skips the save rather than hang.
+#ifndef RP_COMMIT_WAIT_MS
+#define RP_COMMIT_WAIT_MS 500
+#endif
+bool rpEepromCommit();                               // implemented in UsbHost_RP2350.ino
+#define EEPROM_COMMIT() rpEepromCommit()
 
 // ---- Merged MIDI port (implemented in MidiRouter_RP2350.ino) --------------
 // Every mode reads MIDI through `serial`. On RP2350 `serial` points at this
