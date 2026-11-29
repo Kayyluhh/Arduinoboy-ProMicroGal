@@ -169,6 +169,16 @@ most passives, but a few parts need a larger package. See "Final PCB notes" belo
 | R8, R9, R20, R21 | 100 kΩ | 47–100 kΩ | Weak pull-ups/downs. |
 | R1, R3, R4 | 220 Ω | keep 220 Ω | Set by the MIDI spec (CA-033). |
 
+**Prototype #1, as built** (on-hand substitutes chosen by the owner):
+
+| Ref | Value used | Effect |
+|---|---|---|
+| R15, R16 | 33 Ω | None of note (USB series resistors). |
+| R13, R14 | 68 kΩ (same value on both CC pins) | CC still reads "default USB power" (≈0.35 V on a 5.1 kΩ Rd). |
+| R11 | 68 kΩ | Host-port limit 347–435 mA (TPS2553) or 310–400 mA (AP22653). If a controller trips it, change to 56 kΩ. |
+| C14 | 10 µF 16 V, ceramic or electrolytic | Electrolytic: + to +5V. |
+| R17, R18 | 15 kΩ ordered | Fit only if a device won't enumerate without them (stopgap: 10 kΩ + 4.7 kΩ in series). |
+
 ### Capacitors
 
 | Value | Per board | Refs | Suggested order |
