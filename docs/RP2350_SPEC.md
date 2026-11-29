@@ -380,7 +380,13 @@ The no-install editor at [woz.lol/arduinoboy](https://woz.lol/arduinoboy/) (sour
 - Keep `startupSequence()` and `showSelectedMode()` as they are, rendered through the virtual layer.
 - Brightness is capped by default (e.g. 25 %) [EST], for the power budget.
 
-### 6.10 BLE-MIDI (phase 3, optional)
+### 6.10 BLE-MIDI (phase 4, optional)
+- **As implemented:** `BleMidiCodec.h` (pure packet codec) and `BleMidi_RP2350.cpp` (BLE glue), built only in **`pio run -e rp2350b_plus_w_ble`**. The main env has no Bluetooth, so bring-up can separate radio problems from everything else.
+  - Advertises as "ProMicroGal", with the BLE-MIDI service `03b80e5a-ede8-4b33-a751-6ce34ec4c700` and characteristic `7772e5db-3868-4112-a1a9-f2669d106bf3` (read, write without response, notify; same UUIDs as lathoub/Arduino-BLE-MIDI).
+  - BLE input joins the merged stream as `RP_SRC_BLE`, timestamps ignored. Generated MIDI is also sent over BLE (`RP_SEND_TO_BLE`), batched into ≤20-byte packets (default ATT MTU). A sysex that doesn't fit one packet is not sent over BLE.
+  - **Why a characteristic subclass:** arduino-pico's `BLECharacteristic::setValue()` notifies later from a pointer to a buffer that the next `setValue()` may `realloc`. `RpBleMidiChar` sends from its own fixed buffer and only once the previous notification has gone out.
+  - **Why a `.cpp`, not an `.ino`:** BTstack's `btstack_hid.h` and TinyUSB both define `hid_report_type_t`, and all `.ino` files compile as one unit.
+  - No pairing or encryption is requested. Most hosts connect anyway, but some may want pairing; check at T10.
 - Enable with `-DPIO_FRAMEWORK_ARDUINO_ENABLE_BLUETOOTH` [DS arduino-pico `platformio.rst`]. Implement a GATT server with the
   arduino-pico `BLEServer` API [DS `ble.rst`], using the standard BLE-MIDI service/characteristic UUIDs (**verify** against the BLE-MIDI spec).
 - No ready-made BLE-MIDI library for arduino-pico was found. The closest reference is rppicomidi's Pico-SDK demo.
@@ -398,12 +404,12 @@ The no-install editor at [woz.lol/arduinoboy](https://woz.lol/arduinoboy/) (sour
 | 1 | Hardware bring-up T1–T5 and T7 with phase-0 firmware; tune `GB_MIN_PULSE_US` | Waiting on parts |
 | 2 | USB-MIDI device via Adafruit TinyUSB; MIDI merge stream behind `serial` (modes read one merged stream); clock-source rule | **Done (compiles, host unit tests pass)**; untested on hardware |
 | 3 | USB host on core1 (PIO-USB on an explicit PIO block, TinyUSB MIDI host), EN/FAULT handling, T6/T8 | **Done (compiles, host unit tests pass)**; untested on hardware |
-| 4 | BLE-MIDI (optional), T10 | Not started |
+| 4 | BLE-MIDI (optional), T10 | **Done (compiles, host unit tests pass)** in the separate `rp2350b_plus_w_ble` env; untested on hardware |
 | 5 | PCB | After phase 3 |
 
 Build notes:
-- `pio run -e rp2350b_plus_w`. Phase 0: RAM 72.7 kB (13.9 %), flash 313 kB. Phase 2: RAM 81.3 kB (15.5 %), flash 346 kB. Phase 3: RAM 99.0 kB (18.9 %), flash 358 kB.
-- `test_host/run.sh` runs host unit tests of the MIDI router: merging, running status, sysex, real-time, the clock-source rule, USB packets and thru (45 checks), and of the USB host-port power logic against a modelled latch-off switch (10 checks). They compile `MidiRouter_RP2350.ino` against stub Arduino/USB classes, so they test the logic, not the USB hardware.
+- `pio run -e rp2350b_plus_w`. Phase 0: RAM 72.7 kB (13.9 %), flash 313 kB. Phase 2: RAM 81.3 kB (15.5 %), flash 346 kB. Phase 3: RAM 99.0 kB (18.9 %), flash 358 kB. Phase 4 (`rp2350b_plus_w_ble`): RAM 118 kB (22.5 %), flash 499 kB.
+- `test_host/run.sh` runs host unit tests of the MIDI router: merging, running status, sysex, real-time, the clock-source rule, USB packets and thru, including BLE as a source (49 checks); the USB host-port power logic against a modelled latch-off switch, plus the PIO/DMA choice (12 checks); and the BLE-MIDI codec (20 checks). They compile the sources against stub Arduino/USB classes, so they test the logic, not the USB hardware.
 - The NeoPixel library is pulled from GitHub at a pinned tag, so builds don't depend on the PlatformIO registry.
 - The "'GB_SET' redefined" warnings printed while PlatformIO is "Converting Arduinoboy.ino" come from its prototype scan, which ignores `#if`. The real compile has none, and this happens for every board.
 
