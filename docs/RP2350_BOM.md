@@ -113,9 +113,8 @@ not needed with the SN74LVC1T45).
 
 This is the single list to order from. "Per board" is the count for one finished unit. "Suggested
 order" adds spares for prototyping and for parts lost while soldering. Resistors are listed as
-values; for breadboard prototyping use through-hole (1/4 W) parts, and for the PCB use 0805 SMD.
-Package choice for the PCB is up to you, except for the 0.5 W note on the 3.3V MIDI alternative,
-which is not used here.
+values; for breadboard prototyping use through-hole (1/4 W) parts. For the PCB, 0402 is fine for
+most passives, but a few parts need a larger package. See "Final PCB notes" below.
 
 ### ICs and semiconductors
 
@@ -177,3 +176,42 @@ If a breakout board is labelled for one package but you fit the other, its pin n
 the chip's. For example, a SOT-23-5 part on a SOT-23-6 board leaves one pad empty and shifts the
 numbering on the top side. Buy both types and wire from each IC's datasheet pinout, not from the
 breakout's silkscreen.
+
+---
+
+## Final PCB notes
+
+### USB host port: use a board-mount USB-C receptacle
+
+On the PCB, replace the SparkFun breakout (J3) with a USB-C receptacle soldered straight onto the
+board. It's lower-profile, mechanically stronger, and the CC resistors, ESD part and VBUS switch
+can sit right at the connector. A USB 2.0-only, 16-pin receptacle is enough, because PIO-USB is full-speed only.
+
+| Candidate | Type | Notes |
+|---|---|---|
+| GCT USB4105-GF-A | 16-pin USB 2.0, horizontal, SMT with through-hole shell legs | Widely used. **verify** the footprint and how far it overhangs the board edge. |
+| HRO TYPE-C-31-M-12 | 16-pin USB 2.0, horizontal, SMT | Common at JLCPCB/LCSC. **verify** the footprint. |
+| Vertical USB-C receptacle | 16-pin, vertical | Only if the enclosure needs the port facing up, like the current breakout. Choose once the enclosure is fixed. |
+
+Wiring for a host receptacle:
+- Join A6 to B6 (D+) and A7 to B7 (D−).
+- Give CC1 and CC2 **separate** 56 kΩ pull-ups to +5V (R13, R14).
+- Fit **no** 5.1 kΩ pull-downs.
+- Take VBUS from the TPS2553 output.
+- Connect the shield to GND.
+- Place the USBLC6-2SC6 next to the connector.
+
+### Passive packages if you use 0402
+
+0402 is fine for almost everything. These are the exceptions:
+
+| Ref | Value | Use at least | Why |
+|---|---|---|---|
+| R3, R4 | 220 Ω (MIDI OUT) | **1206** | The MIDI spec (CA-033) calls for 0.25 W. If the cable is shorted, RA dissipates about 5 V² / 220 Ω ≈ 114 mW. A typical 0402 is rated about 1/16 W (62.5 mW). |
+| R5–R7 | 100 Ω (GB link series) | **0603** or larger | During bus contention up to about 50 mA can flow briefly, which is more than an 0402 should take. |
+| C9 | 120–150 µF | Electrolytic or polymer can | Not available as 0402. |
+| C14, C11 | 10 µF, 1 µF on the 5V rail | **0603** or larger (0805 for 10 µF) | Small ceramic capacitors lose a lot of their capacitance under DC voltage (DC-bias derating). This is worst in 0402 at 5 V. |
+| C1–C8, C10, C12, C13 and the rest of the resistors | — | 0402 OK | Low power and low voltage. |
+
+Hand-soldering 0402 is much harder than 0603. If you'll assemble the board by hand rather than with a
+stencil and reflow, 0603 is a reasonable middle ground. All of the power and derating points above still apply.
