@@ -211,10 +211,14 @@ extern volatile bool rpCore0Ready;                   // boardInit() has set up t
 #ifndef RP_SEND_TO_USB_HOST
 #define RP_SEND_TO_USB_HOST 1
 #endif
-// PIO block for PIO-USB: it needs a whole block. NeoPixel uses PIO0 (PIO1 if
-// PIO0 is full) and the radio claims one when Bluetooth is on (phase 4).
+// PIO block for PIO-USB, which needs a whole block of its own. Default -1:
+// pick a block at start-up that nothing has claimed. On this board the radio
+// driver starts before setup() (variant init calls init_cyw43_wifi()) and
+// takes a whole block, shifting its pin window to GPIO16-47 to reach GPIO36-39.
+// The SDK searches from PIO2 down, so it lands on PIO2. NeoPixel claims a PIO0
+// state machine in its constructor. Set 0-2 to force a block.
 #ifndef RP_PIO_USB_BLOCK
-#define RP_PIO_USB_BLOCK 2
+#define RP_PIO_USB_BLOCK -1
 #endif
 
 class RpMidiPort : public HardwareSerial {

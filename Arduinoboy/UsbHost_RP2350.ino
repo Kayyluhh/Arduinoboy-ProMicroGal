@@ -45,6 +45,8 @@ static void rpServiceCommit()                         // core1, between host tas
 
 #if defined(CFG_TUH_RPI_PIO_USB) && CFG_TUH_RPI_PIO_USB
 #include "pio_usb.h"
+#include <hardware/pio.h>
+#include <hardware/dma.h>
 
 Adafruit_USBH_Host USBHost;
 static volatile uint8_t rpHostMidiIdx = 0;
@@ -156,15 +158,47 @@ void tuh_midi_rx_cb(uint8_t idx, uint32_t xferred_bytes)
   }
 }
 
+// ---- PIO block and DMA channel for PIO-USB ----------------------------------
+// PIO-USB loads 32 instructions (a whole block) and claims its DMA channel with
+// dma_claim_mask(), which panics if the channel is already taken. The radio
+// driver claims a PIO block and two DMA channels at boot, so neither can be
+// hard-coded (see RP_PIO_USB_BLOCK in Board_RP2350.h).
+static int rpPickPioBlock()
+{
+  if (RP_PIO_USB_BLOCK >= 0) return RP_PIO_USB_BLOCK;
+  for (uint n = 0; n < NUM_PIOS; n++) {
+    PIO pio = pio_get_instance(n);
+    bool anyClaimed = false;
+    for (uint sm = 0; sm < NUM_PIO_STATE_MACHINES; sm++) anyClaimed |= pio_sm_is_claimed(pio, sm);
+    if (!anyClaimed) return (int)n;
+  }
+  return -1;
+}
+
+static int rpPickDmaChannel()
+{
+  const int ch = dma_claim_unused_channel(false);    // find a free one...
+  if (ch >= 0) dma_channel_unclaim(ch);               // ...and let PIO-USB claim it itself
+  return ch;
+}
+
 // ---- core1 -----------------------------------------------------------------
 void setup1()
 {
   while (!rpCore0Ready) delay(1);                // wait for boardInit() on core0 (EN held low)
 
+  const int block = rpPickPioBlock();
+  const int dmaCh = rpPickDmaChannel();
+  if (block < 0 || dmaCh < 0) return;            // no free PIO block or DMA channel: no host port
+#if PICO_PIO_USE_GPIO_BASE
+  pio_set_gpio_base(pio_get_instance(block), 0); // host pins are below GPIO32
+#endif
+
   pio_usb_configuration_t cfg = PIO_USB_DEFAULT_CONFIG;
   cfg.pin_dp     = RP_PIN_USB_HOST_DP;           // D- = D+ + 1 (PIO_USB_PINOUT_DPDM)
-  cfg.pio_tx_num = RP_PIO_USB_BLOCK;
-  cfg.pio_rx_num = RP_PIO_USB_BLOCK;
+  cfg.pio_tx_num = (uint8_t)block;
+  cfg.pio_rx_num = (uint8_t)block;
+  cfg.tx_ch      = (uint8_t)dmaCh;
   USBHost.configure_pio_usb(1, &cfg);
   USBHost.begin(1);
 

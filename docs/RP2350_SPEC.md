@@ -323,7 +323,12 @@ Add an `#elif defined(ARDUINO_ARCH_RP2040)` branch next to the existing per-boar
   - After that, retry once a second and show the fault on the NeoPixel.
 
 - **As implemented (phase 3)** in `UsbHost_RP2350.ino`:
-  - PIO-USB runs on **PIO2** (`RP_PIO_USB_BLOCK`), with D+ on GPIO6 and D− on GPIO7. NeoPixel uses PIO0.
+  - **PIO block and DMA channel are chosen at start-up**, not hard-coded. On this board the variant's start-up code calls `init_cyw43_wifi()` before `setup()`, so the radio driver always claims a PIO block and two DMA channels, even without Bluetooth.
+    - The SDK searches PIO blocks from PIO2 down and shifts the chosen block's pin window to GPIO16–47 to reach the radio pins (36–39), so the radio lands on **PIO2**.
+    - NeoPixel claims a PIO0 state machine in its constructor, so PIO-USB takes the first block with nothing claimed (in practice **PIO1**) and resets its pin window to start at GPIO0.
+    - PIO-USB claims its DMA channel with `dma_claim_mask()`, which panics on a taken channel, so an unclaimed channel is picked too.
+    - Hard-coding PIO2 and DMA 0 (the first version) would have failed at start-up. `RP_PIO_USB_BLOCK` can still force a block.
+  - D+ is on GPIO6 and D− on GPIO7.
   - The host stack runs in `setup1()`/`loop1()` on core1, which waits for core0's `boardInit()` before starting.
   - MIDI moves between the cores as USB-MIDI packets through two single-producer/single-consumer rings (`rpHostIn`, `rpHostOut`).
   - Controller MIDI joins the merged stream as `RP_SRC_USB_HOST`, so it is covered by the clock-source rule.

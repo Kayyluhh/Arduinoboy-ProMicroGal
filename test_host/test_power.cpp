@@ -7,6 +7,7 @@
 #include "Arduino.h"
 #include "EEPROM.h"
 #include "Adafruit_TinyUSB.h"
+#include "pio_usb.h"
 
 uint32_t g_millis = 0;
 FakeUart Serial1;
@@ -41,7 +42,13 @@ static void deviceTick() {
 // TinyUSB host stand-ins (only what UsbHost_RP2350.ino calls).
 #define CFG_TUH_RPI_PIO_USB 1
 typedef struct { uint8_t daddr, bInterfaceNumber, rx_cable_count, tx_cable_count; } tuh_midi_mount_cb_t;
-struct Adafruit_USBH_Host { void configure_pio_usb(int, const void *) {} void begin(int) {} void task() {} };
+bool g_smClaimed[3][4] = {};
+int g_firstFreeDma = 2;
+static int g_cfgPio = -9, g_cfgDma = -9;
+struct Adafruit_USBH_Host {
+  void configure_pio_usb(int, const void *c) { auto *cfg = (const pio_usb_configuration_t *)c; g_cfgPio = cfg->pio_tx_num; g_cfgDma = cfg->tx_ch; }
+  void begin(int) {} void task() {}
+};
 inline bool tuh_midi_packet_write(uint8_t, const uint8_t *) { return true; }
 inline uint32_t tuh_midi_write_flush(uint8_t) { return 0; }
 inline uint32_t tuh_midi_packet_read_n(uint8_t, uint8_t *, uint32_t) { return 0; }
@@ -90,6 +97,16 @@ int main()
   start(0); run(1000); g_overload = 1; run(15);
   CHECK(g_en == 0 && rpHostFault, "late fault: switched off");
   CHECK(g_enToggles == 2, "late fault: no quick retries");
+
+  // 6. PIO-USB avoids the blocks the radio driver (PIO2) and NeoPixel (PIO0)
+  //    already hold, and uses a DMA channel nobody has claimed.
+  for (auto &p : g_smClaimed) for (auto &sm : p) sm = false;
+  g_smClaimed[2][0] = true;                       // radio: PIO2, state machine 0
+  g_smClaimed[0][0] = true;                       // NeoPixel: PIO0, state machine 0
+  g_firstFreeDma = 2;                             // radio holds DMA 0 and 1
+  start(0);
+  CHECK(g_cfgPio == 1, "PIO-USB placed on the only free block (PIO1)");
+  CHECK(g_cfgDma == 2, "PIO-USB uses a free DMA channel, not channel 0");
 
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
