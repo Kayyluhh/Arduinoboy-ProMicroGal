@@ -53,15 +53,15 @@ open-drain buffer. Not chosen: some receivers draw power from pin 4 and may fail
 
 | Ref | Qty | Part | Notes |
 |---|---|---|---|
-| U7 | 1 | TI TPS2553DBVR (SOT-23-6) | Current-limited VBUS switch, input from +5V (pin 40). **verify** that EN is active-high (TPS2552 is the active-low version). |
-| R11 | 1 | R_ILIM per TPS2553 datasheet | Set the current limit to about 0.5 A, the USB 2.0 port budget. |
-| R12 | 1 | 10 kΩ | Pull-up on the FAULT output to 3V3. Optional; the internal pull-up can do this. |
+| U7 | 1 | TI TPS2553DBVR (SOT-23-6) | Current-limited VBUS switch, input from +5V (pin 40). EN is **active-high** on the TPS2553 (the TPS2552 is active-low). Use the auto-retry TPS2553, not the latch-off TPS2553-1. SOT-23-6 pins: 1 IN, 2 GND, 3 EN, 4 FAULT, 5 ILIM, 6 OUT (datasheet SLVS841G). |
+| R11 | 1 | 59 kΩ 1% | Current limit 400–500 mA. This is TI's own worked example for keeping the limit under 500 mA to protect an upstream supply (SLVS841G §9.2.1.2.2). The upstream supply here is the computer's USB port. |
+| R12 | 1 | 10 kΩ | Pull-up on the open-drain FAULT output to 3V3. The datasheet test conditions use 10 kΩ; its typical application uses 100 kΩ. Optional if the GPIO's internal pull-up is enabled. |
 | R13, R14 | 2 | 56 kΩ | Rp: CC1 and CC2 to +5V. Marks the port as a power source (default USB power). |
-| R15, R16 | 2 | 27 Ω | Series D+ / D−, matching the 27 Ω used on the board's own USB (R11/R12 on the Waveshare schematic). |
-| R17, R18 | 2 | 15 kΩ | Host pull-downs on D+ / D−. Fit them by default, or leave them unfitted (DNP) if PIO-USB's internal pull-downs prove enough. **verify** in firmware. |
-| C9 | 1 | 120–150 µF, 10 V (electrolytic or polymer) | Bulk capacitance on host VBUS. **verify** the USB 2.0 host requirement. |
-| C10 | 1 | 100 nF | TPS2553 input decoupling. **verify** the value against the datasheet. |
-| C11 | 1 | 1 µF | TPS2553 output decoupling, next to the switch (C9 is the bulk cap at the port). **verify** the value against the datasheet. |
+| R15, R16 | 2 | 22 Ω | Series D+ / D−. The Pico-PIO-USB README says "Series 22ohm resitors are better". |
+| R17, R18 | 2 | 15 kΩ | Host pull-downs on D+ / D− at the USB 2.0 value. Optional: Pico-PIO-USB already turns on the internal pull-downs (`gpio_pull_down()` in `pio_usb_host_add_port`). Put the footprints on the PCB. On the breadboard, try first with them left off. |
+| C9 | 1 | 120 µF (or 150 µF), 10 V electrolytic or polymer | Bulk capacitance on host VBUS. TI's typical application shows 120 µF on OUT, labelled "USB requirement". |
+| C10 | 1 | 100 nF ceramic | TPS2553 IN to GND, as close to the IC as possible (datasheet: "0.1µF or greater"). |
+| C11 | 1 | 1 µF ceramic | Optional local OUT capacitor next to the switch (the datasheet characterises switching with C_L = 1 µF). C9 is the bulk cap at the port. |
 | U8 | 1 | ST USBLC6-2SC6 (SOT-23-6) | ESD protection on D+ / D−. Optional but recommended for an exposed port. |
 
 ## Status NeoPixel
@@ -98,7 +98,7 @@ not needed with the SN74LVC1T45).
 | GP4 | GB SI (via U6) |
 | GP5 | U4 DIR (high = MCU drives the clock) |
 | GP6 | USB host D+ (PIO-USB) |
-| GP7 | USB host D− (PIO-USB, D+ + 1) |
+| GP7 | USB host D− (PIO-USB default pinout `PIO_USB_PINOUT_DPDM`: D− = D+ + 1) |
 | GP8 | NeoPixel data → U9 |
 | GP9 | Mode button (to GND) |
 | GP10 | TPS2553 EN |
@@ -123,7 +123,7 @@ most passives, but a few parts need a larger package. See "Final PCB notes" belo
 | SN74LVC1T45DBVR (TI) | 1-bit dual-supply level translator | SOT-23-6 | 3 | U4, U5, U6 | 8 |
 | SN74LVC1G07DBVR (TI) | Open-drain buffer (MIDI OUT) | SOT-23-5 | 1 | U3 | 3 |
 | SN74AHCT1G125DBVR (TI) | 3.3V→5V buffer (NeoPixel data) | SOT-23-5 | 1 | U9 | 3 |
-| TPS2553DBVR (TI) | Current-limited USB power switch (**verify** active-high EN) | SOT-23-6 | 1 | U7 | 3 |
+| TPS2553DBVR (TI) | Current-limited USB power switch (active-high EN, auto-retry) | SOT-23-6 | 1 | U7 | 3 |
 | USBLC6-2SC6 (ST) | USB D+/D− ESD protection | SOT-23-6 | 1 | U8 | 3 |
 | H11L1M (onsemi) | Schmitt-trigger opto (MIDI IN) | DIP-6 (or H11L1SM SMD) | 1 | U2 | 2 |
 | 1N4148 | Small-signal diode | DO-35 (or 1N4148W SOD-123) | 1 | D1 | 5 |
@@ -144,7 +144,7 @@ most passives, but a few parts need a larger package. See "Final PCB notes" belo
 
 | Value | Per board | Refs | Suggested order |
 |---|---|---|---|
-| 27 Ω | 2 | R15, R16 | 10 |
+| 22 Ω | 2 | R15, R16 | 10 |
 | 100 Ω | 3 | R5, R6, R7 | 10 |
 | 220 Ω | 3 | R1, R3, R4 | 10 |
 | 330 Ω | 1 | R19 | 10 |
@@ -153,7 +153,7 @@ most passives, but a few parts need a larger package. See "Final PCB notes" belo
 | 15 kΩ | 2 | R17, R18 | 10 |
 | 56 kΩ | 2 | R13, R14 | 10 |
 | 100 kΩ | 2 | R8, R9 | 10 |
-| R_ILIM (value from the TPS2553 datasheet for ~0.5 A) | 1 | R11 | 5 |
+| 59 kΩ **1%** | 1 | R11 | 5 |
 
 ### Capacitors
 
@@ -162,7 +162,7 @@ most passives, but a few parts need a larger package. See "Final PCB notes" belo
 | 100 nF ceramic | 11 | C1, C2, C3–C8, C10, C12, C13 | 30 |
 | 1 µF ceramic | 1 | C11 | 10 |
 | 10 µF ceramic or electrolytic | 1 | C14 | 5 |
-| 120–150 µF, 10 V electrolytic or polymer (**verify** the USB requirement) | 1 | C9 | 3 |
+| 120 µF (or 150 µF), 10 V electrolytic or polymer | 1 | C9 | 3 |
 
 ### Breadboard prototyping only (not on the final PCB)
 
@@ -209,7 +209,7 @@ Wiring for a host receptacle:
 |---|---|---|---|
 | R3, R4 | 220 Ω (MIDI OUT) | **1206** | The MIDI spec (CA-033) calls for 0.25 W. If the cable is shorted, RA dissipates about 5 V² / 220 Ω ≈ 114 mW. A typical 0402 is rated about 1/16 W (62.5 mW). |
 | R5–R7 | 100 Ω (GB link series) | **0603** or larger | During bus contention up to about 50 mA can flow briefly, which is more than an 0402 should take. |
-| C9 | 120–150 µF | Electrolytic or polymer can | Not available as 0402. |
+| C9 | 120 µF | Electrolytic or polymer can | Not available as 0402. |
 | C14, C11 | 10 µF, 1 µF on the 5V rail | **0603** or larger (0805 for 10 µF) | Small ceramic capacitors lose a lot of their capacitance under DC voltage (DC-bias derating). This is worst in 0402 at 5 V. |
 | C1–C8, C10, C12, C13 and the rest of the resistors | — | 0402 OK | Low power and low voltage. |
 
