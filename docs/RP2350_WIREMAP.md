@@ -551,6 +551,6 @@ Blocks: **A** MCU, **B** MIDI IN, **C** MIDI OUT, **D** Game Boy link, **E** USB
 - **J3 on the PCB:** with a board-mount USB-C receptacle instead of the breakout, connect A4/A9/B4/B9 → `VBUS_HOST`, A5 → `J3_CC1`, B5 → `J3_CC2`, A6 and B6 → `J3_DP`, A7 and B7 → `J3_DM`, A1/A12/B1/B12 and shell → `GND`; A8/B8 (SBU) not connected.
 - **SW1/SW2 pin numbers** follow your old schematic's convention (Type A = 2-1 and 5-4). Check them against the switch you buy.
 - **LED1 pins are by name:** WS2812B 5050 and 2020 packages number their pins differently; take numbers from the part's datasheet (**verify**).
-- **GB1:** pin 2 carries data **to** the Game Boy and pin 3 data **from** it, as in the working Pro Micro schematic (a link cable crosses SO/SI). Check against the prototype before layout (spec §8).
+- **GB1** follows the working Pro Micro build: clock (Pro Micro A0) → GB1 pin 5, data to the Game Boy (A1, `pinGBSerialOut`) → GB1 pin 2, data from the Game Boy (A2, `pinGBSerialIn`) → GB1 pin 3.
 - **R21** is a not-fitted footprint. U1's onboard LED2 (GP23), BOOT and RESET are on the module and not drawn.
 - Decoupling caps (C1-C8, C10-C13) go next to the pin they list.

@@ -137,9 +137,7 @@ side, with **VCCB = +5V** (default) or link pin 1, chosen by solder jumper JP1.
 | SO (data to GB) | U5 | GP3 | R6 100 Ω → GB1 pin 2 | tied to VCCA (A→B) | R21 not fitted (the reset pull-down holds GP3 low) |
 | SI (data from GB) | U6 | GP4 | R7 100 Ω ← GB1 pin 3 | tied to GND (B→A) | R9 100 kΩ B-side pull-up to VCCB |
 
-- Keep the **link-socket pin mapping from the current KiCad schematic**: socket pin 2 carries MCU
-  data-out, socket pin 3 carries MCU data-in, pin 5 is clock and pin 6 is GND [DS KiCad]. A standard link
-  cable crosses SO and SI, so check this against the working prototype before laying out the PCB.
+- **Link-socket mapping follows the working Pro Micro build** [CODE `Arduinoboy.ino` + KiCad schematic]: Pro Micro A0 `pinGBClock` (SClock) → GP2 → U4 → GB1 pin 5; A1 `pinGBSerialOut` (SOUT, data to the Game Boy) → GP3 → U5 → GB1 pin 2; A2 `pinGBSerialIn` (SIN, data from the Game Boy) → GP4 → U6 → GB1 pin 3; GB1 pin 6 = GND.
 - DIR logic: **high = A→B (MCU drives), low = B→A (GB drives)** [DS SCES515N Table 7-1]. DIR is referenced to VCCA, so it takes 3.3 V logic.
 - Each shifter's input pins are always active and "must have a logic HIGH or LOW level applied" [DS]. Hence the pull-ups and pull-downs above. For the direction-changing SC line, the datasheet asks for the same pull on both sides [DS Table 8-2]; both are pull-ups, because the clock idles high.
   The pull-down makes the power-up state "receive", so the shifter can never fight a Game Boy that is driving the line.
@@ -438,7 +436,6 @@ Work in this order. Each step must pass before the next one starts.
 
 | Item | Owner / how to close |
 |---|---|
-| Link-socket SO/SI mapping vs cable crossing (§4.6) | Check against the working prototype |
 | Game Boy input-high threshold at 3.3 V vs 5 V drive | No primary source known; test at T7, using VCCB from link pin 1 |
 | Which PIO block the radio driver claims (§6.2) | Check at T6 |
 | Current draw of the board and radio (§4.2) | T2 |
