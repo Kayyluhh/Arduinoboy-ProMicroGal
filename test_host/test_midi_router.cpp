@@ -19,6 +19,15 @@ size_t Adafruit_USBD_MIDI::txCapacity = 1000;
 #include "../Arduinoboy/Board_RP2350.h"
 #include "../Arduinoboy/MidiRouter_RP2350.ino"
 
+// BLE-MIDI hooks (BleMidi_RP2350.cpp on the device): stand-ins that let the
+// test feed decoded BLE bytes in and capture complete messages sent out.
+static std::deque<uint8_t> g_bleIn;
+static std::vector<std::vector<uint8_t>> g_bleOut;
+void rpBleInit() {}
+bool rpBlePopByte(uint8_t &b) { if (g_bleIn.empty()) return false; b = g_bleIn.front(); g_bleIn.pop_front(); return true; }
+void rpBleSend(const uint8_t *m, uint16_t n) { g_bleOut.push_back(std::vector<uint8_t>(m, m + n)); }
+void rpBleService() {}
+
 // Defined in UsbHost_RP2350.ino on the device (core1 side).
 RpPacketRing rpHostIn;
 RpPacketRing rpHostOut;
@@ -38,7 +47,8 @@ static void reset()
   Adafruit_USBD_MIDI::txCapacity = 1000;
   TinyUSBDevice.isMounted = true;
   while (rpMidi.available()) rpMidi.read();
-  rpTrsParser = RpParser(); rpUsbDevParser = RpParser(); rpUsbHostParser = RpParser(); rpOutParser = RpParser();
+  rpTrsParser = RpParser(); rpUsbDevParser = RpParser(); rpUsbHostParser = RpParser(); rpBleParser = RpParser(); rpOutParser = RpParser();
+  g_bleIn.clear(); g_bleOut.clear();
   { uint8_t p[4]; while (rpHostIn.pop(p)) {} while (rpHostOut.pop(p)) {} }
   rpHostMidiMounted = false;
   rpClockSource = RP_SRC_NONE; rpClockLastMs = 0; rpLastSource = RP_SRC_NONE;
@@ -198,6 +208,17 @@ int main()
     CHECK(pushed == RP_PKT_RING_SIZE - 1, "ring capacity");
     uint8_t q[4]; int popped = 0; while (r.pop(q)) popped++;
     CHECK(popped == pushed && q[3] == 3, "ring drains in order"); }
+
+  // 21. BLE-MIDI input joins the merged stream, tagged as BLE, running status expanded.
+  reset(); for (uint8_t b : {0x93, 0x30, 0x40, 0x31, 0x40}) g_bleIn.push_back(b);
+  { Got g = readAll(); CHECK((g.bytes == Bytes{0x93, 0x30, 0x40, 0x93, 0x31, 0x40}), "BLE input merged");
+    CHECK(!g.src.empty() && g.src[0] == RP_SRC_BLE, "BLE source tag"); }
+
+  // 22. Generated output is also sent over BLE, as complete messages; thru is not.
+  reset(); rpMidi.write(0xF8); rpMidi.write(0xB0); rpMidi.write(0x07); rpMidi.write(0x64);
+  CHECK(g_bleOut.size() == 2 && (g_bleOut[1] == Bytes{0xB0, 0x07, 0x64}), "generated MIDI sent to BLE");
+  reset(); midiThru(0xF8);
+  CHECK(g_bleOut.empty(), "thru not sent to BLE");
 
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;

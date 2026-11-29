@@ -102,6 +102,7 @@ static void rpParse(RpParser &p, uint8_t b, RpMidiSource src, RpEmit emit)
 static RpParser rpTrsParser;
 static RpParser rpUsbDevParser;
 static RpParser rpUsbHostParser;
+static RpParser rpBleParser;
 
 static RpMidiSource rpClockSource = RP_SRC_NONE;
 static uint32_t rpClockLastMs = 0;
@@ -142,6 +143,11 @@ static void rpPoll()
       const uint8_t n = rpCinLength[pkt[0] & 0x0F];
       for (uint8_t i = 0; i < n; i++) rpParse(rpUsbHostParser, pkt[1 + i], RP_SRC_USB_HOST, rpEmitInput);
     }
+  }
+  {
+    uint8_t b;                                           // from BLE-MIDI (already de-framed)
+    while (rpBlePopByte(b)) rpParse(rpBleParser, b, RP_SRC_BLE, rpEmitInput);
+    rpBleService();
   }
 }
 
@@ -198,6 +204,9 @@ static void rpEmitOutput(const uint8_t *msg, uint16_t len, RpMidiSource)
   rpUsbSend(msg, len);
 #if RP_SEND_TO_USB_HOST
   if (rpHostMidiMounted) rpPacketize(msg, len, rpHostSink);
+#endif
+#if RP_SEND_TO_BLE
+  rpBleSend(msg, len);
 #endif
 }
 
@@ -266,7 +275,7 @@ void rpUsbMidiInit()
   }
 }
 
-void usbMidiInit()   { rpUsbMidiInit(); }
+void usbMidiInit()   { rpUsbMidiInit(); rpBleInit(); }
 void usbMidiUpdate() {}
 void usbMidiHandleSysEx(const uint8_t *data, uint16_t length, bool complete) {}
 

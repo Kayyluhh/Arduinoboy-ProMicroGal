@@ -144,7 +144,7 @@ bool rpEepromCommit();                               // implemented in UsbHost_R
 //    first that sends them, until it has sent none for RP_CLOCK_RELEASE_MS.
 // write() is for messages the modes generate: they go to TRS MIDI OUT and to
 // USB-MIDI. Thru echoes use midiThru(), which goes to TRS MIDI OUT only.
-enum RpMidiSource : uint8_t { RP_SRC_NONE = 0, RP_SRC_TRS = 1, RP_SRC_USB_DEVICE = 2, RP_SRC_USB_HOST = 3 };
+enum RpMidiSource : uint8_t { RP_SRC_NONE = 0, RP_SRC_TRS = 1, RP_SRC_USB_DEVICE = 2, RP_SRC_USB_HOST = 3, RP_SRC_BLE = 4 };
 
 #ifndef RP_CLOCK_RELEASE_MS
 #define RP_CLOCK_RELEASE_MS 500
@@ -220,6 +220,21 @@ extern volatile bool rpCore0Ready;                   // boardInit() has set up t
 #ifndef RP_PIO_USB_BLOCK
 #define RP_PIO_USB_BLOCK -1
 #endif
+
+// ---- BLE-MIDI (phase 4, implemented in BleMidi_RP2350.ino) -----------------
+// Built only in the Bluetooth env (-DPIO_FRAMEWORK_ARDUINO_ENABLE_BLUETOOTH,
+// which defines ENABLE_BLE); elsewhere these are empty stubs.
+#ifndef RP_BLE_NAME
+#define RP_BLE_NAME "ProMicroGal"
+#endif
+// Send the modes' generated MIDI over BLE as well (spec 6.10).
+#ifndef RP_SEND_TO_BLE
+#define RP_SEND_TO_BLE 1
+#endif
+void rpBleInit();                                    // start advertising the BLE-MIDI service
+bool rpBlePopByte(uint8_t &b);                       // next decoded MIDI byte from BLE, if any
+void rpBleSend(const uint8_t *msg, uint16_t len);   // queue one complete message for BLE
+void rpBleService();                                 // send the queued BLE-MIDI packet when possible
 
 class RpMidiPort : public HardwareSerial {
 public:
