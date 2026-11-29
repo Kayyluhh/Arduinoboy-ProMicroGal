@@ -1,0 +1,458 @@
+<title>ProMicroGal Bring-up Checklist</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style id="page-css">
+/* Layout: one work column; sticky progress bar; one collapsible card per test, in bench order. */
+:root {
+  --bg: #f5f6f4; --surface: #ffffff; --fg: #1a201c; --muted: #5b655e; --line: #dde2dc;
+  --accent: #1f6b4a; --code-bg: #eef1ed;
+  --pass: #1f7a45; --pass-bg: #e5f4ea;
+  --fail: #b3261e; --fail-bg: #fbe7e5;
+  --block: #8a5a00; --block-bg: #fff2dc;
+  --todo: #5b655e; --todo-bg: #eceeeb;
+  --warn-bg: #fff6e0; --warn-line: #e8c46b;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #111513; --surface: #191f1b; --fg: #e5eae6; --muted: #98a39c; --line: #2b332e;
+  --accent: #5fc493; --code-bg: #222a25;
+  --pass: #6fd39a; --pass-bg: #173223; --fail: #f28b82; --fail-bg: #3a1c1a;
+  --block: #f0b04a; --block-bg: #36280f; --todo: #98a39c; --todo-bg: #232b26;
+  --warn-bg: #2f2812; --warn-line: #7a6427;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #111513; --surface: #191f1b; --fg: #e5eae6; --muted: #98a39c; --line: #2b332e;
+  --accent: #5fc493; --code-bg: #222a25;
+  --pass: #6fd39a; --pass-bg: #173223; --fail: #f28b82; --fail-bg: #3a1c1a;
+  --block: #f0b04a; --block-bg: #36280f; --todo: #98a39c; --todo-bg: #232b26;
+  --warn-bg: #2f2812; --warn-line: #7a6427;
+  color-scheme: dark; }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5; }
+.wrap { max-width: 900px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 56px; }
+h1 { font-size: 1.5rem; font-weight: 600; margin: 0; text-wrap: balance; }
+.sub { color: var(--muted); margin: 4px 0 0; }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+:not(pre) > code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); padding-block: 12px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+.meter { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--line); }
+.meter span { display: block; height: 100%; transition: width .25s ease; }
+.counts { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.counts b { color: var(--fg); }
+.save { font-size: 0.85rem; color: var(--muted); display: flex; gap: 8px; align-items: center; min-height: 1.6em; }
+.save button, .btn { font: inherit; font-size: 0.82rem; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; }
+
+.intro { margin-top: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.intro h2 { font-size: 1rem; margin: 0 0 6px; }
+.intro ul { margin: 6px 0 0; padding-left: 20px; }
+.intro li { margin: 3px 0; }
+table.envs { border-collapse: collapse; width: 100%; font-size: 0.88rem; margin-top: 8px; }
+table.envs th, table.envs td { text-align: left; padding: 5px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+.tablewrap { overflow-x: auto; }
+
+details.test { margin-top: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+details.test > summary { list-style: none; cursor: pointer; padding: 12px 14px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+details.test > summary::-webkit-details-marker { display: none; }
+.tid { font-family: var(--font-mono); font-weight: 500; font-size: 0.9rem; color: var(--muted); min-width: 2.4em; }
+.ttitle { font-weight: 600; }
+.ttitle small { display: block; font-weight: 400; color: var(--muted); font-size: 0.85rem; }
+.pill { font-size: 0.78rem; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.pill[data-s="todo"] { background: var(--todo-bg); color: var(--todo); }
+.pill[data-s="pass"] { background: var(--pass-bg); color: var(--pass); }
+.pill[data-s="fail"] { background: var(--fail-bg); color: var(--fail); }
+.pill[data-s="blocked"] { background: var(--block-bg); color: var(--block); }
+.tbody { padding: 0 14px 14px; border-top: 1px solid var(--line); display: grid; gap: 12px; }
+.tbody > * { min-width: 0; }
+.intro { overflow-wrap: anywhere; }
+.tbody h3 { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 12px 0 4px; font-weight: 600; }
+.tbody ul { margin: 0; padding-left: 20px; }
+.tbody li { margin: 3px 0; }
+.cmd { position: relative; background: var(--code-bg); border-radius: 8px; padding: 10px 12px; overflow-x: auto; }
+.cmd pre { margin: 0; font-family: var(--font-mono); font-size: 0.84rem; white-space: pre; }
+.cmd .btn { position: absolute; top: 6px; right: 6px; background: var(--surface); }
+.warn { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 8px; padding: 8px 12px; font-size: 0.9rem; }
+.steps { list-style: none; padding: 0 !important; margin: 0; display: grid; gap: 6px; }
+.steps label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; cursor: pointer; }
+.steps input { margin-top: 4px; width: 16px; height: 16px; accent-color: var(--accent); }
+.steps input:checked + span { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
+.passbox { border-left: 3px solid var(--pass); padding: 2px 0 2px 10px; }
+.rec { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 12px; }
+.rec label { display: grid; gap: 2px; font-size: 0.85rem; color: var(--muted); }
+.rec input, textarea { font: inherit; font-size: 0.9rem; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+textarea { width: 100%; min-height: 64px; box-sizing: border-box; resize: vertical; }
+.statusrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.statusrow button { font: inherit; font-size: 0.82rem; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+.statusrow button[aria-pressed="true"][data-s="pass"] { background: var(--pass-bg); color: var(--pass); border-color: var(--pass); }
+.statusrow button[aria-pressed="true"][data-s="fail"] { background: var(--fail-bg); color: var(--fail); border-color: var(--fail); }
+.statusrow button[aria-pressed="true"][data-s="blocked"] { background: var(--block-bg); color: var(--block); border-color: var(--block); }
+.statusrow button[aria-pressed="true"][data-s="todo"] { background: var(--todo-bg); border-color: var(--muted); }
+button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.foot { margin-top: 28px; font-size: 0.82rem; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .meter span { transition: none; } }
+</style>
+<div class="wrap">
+  <header>
+    <h1>ProMicroGal RP2350 bring-up</h1>
+    <p class="sub">Bench tests T0–T11 from <code>docs/RP2350_SPEC.md</code> §7, in order. Each test needs the one before it to pass.</p>
+  </header>
+  <div class="bar">
+    <div class="meter" aria-hidden="true"><span id="m-pass" style="background:var(--pass)"></span><span id="m-fail" style="background:var(--fail)"></span><span id="m-block" style="background:var(--block)"></span></div>
+    <div class="counts" id="counts"></div>
+    <div class="save" id="save" aria-live="polite"></div>
+  </div>
+  <section class="intro">
+    <h2>Flashing and firmware builds</h2>
+    <ul>
+      <li>Run commands from the repository root on the <code>RP2350</code> branch.</li>
+      <li><b>Upload:</b> add <code>-t upload</code> to a build command. For the very first flash, or if upload can't find the board, hold <b>BOOT</b> while plugging in USB-C (or hold BOOT, tap RESET, release BOOT). Then upload, or copy <code>.pio/build/&lt;env&gt;/firmware.uf2</code> onto the USB drive that appears.</li>
+      <li><b>Diagnostics:</b> the debug build prints to USB serial. Watch it with <code>pio device monitor -b 115200</code>.</li>
+      <li><b>Before powering new wiring:</b> check with a meter that +5V (pin 40) and 3V3 (pin 36) are not shorted to GND, and power the board through a USB current meter.</li>
+      <li><b>5-pin chips on SOT-23-6 breakouts:</b> chip pin 5 (VCC) comes out on <b>header 6</b>. Leave header 5 unconnected.</li>
+    </ul>
+    <div class="tablewrap"><table class="envs">
+      <tr><th>Env</th><th>Firmware</th><th>Used in</th></tr>
+      <tr><td><code>rp2350b_plus_w</code></td><td>Normal: TRS + USB-MIDI + USB host</td><td>T2, T7, T9, T11</td></tr>
+      <tr><td><code>rp2350b_plus_w_debug</code></td><td>Normal + diagnostics on USB serial</td><td>T1, T3–T6, T8</td></tr>
+      <tr><td><code>rp2350b_plus_w_ble</code></td><td>Normal + BLE-MIDI</td><td>T2, T10</td></tr>
+    </table></div>
+  </section>
+  <div id="list"></div>
+  <p class="foot">Ticks, statuses, measurements and notes are saved into this page a few seconds after a change. When you open the copy in the repository straight from disk, they are saved in that browser only.</p>
+</div>
+<script type="application/json" id="bringup-state">{"status":{},"steps":{},"rec":{},"notes":{}}</script>
+<script id="main-js">
+(function () {
+  "use strict";
+  var ENV = "rp2350b_plus_w", DBG = "rp2350b_plus_w_debug", BLE = "rp2350b_plus_w_ble";
+  var TESTS = [
+    { id: "T0", title: "Desk checks", sub: "No hardware. Firmware builds and host unit tests.",
+      cmd: "test_host/run.sh\npio run -e " + ENV + " -e " + DBG + " -e " + BLE,
+      setup: ["A computer with PlatformIO and a C++17 compiler, on the <code>RP2350</code> branch."],
+      steps: ["Run <code>test_host/run.sh</code>: router, power logic and BLE codec suites all report 0 failures (83 checks).",
+              "Build all three envs: each ends with <code>SUCCESS</code>.",
+              "Optional, old boards: <code>pio run -e promicro</code> still builds (needs the PlatformIO registry)."],
+      pass: "All host tests pass and all RP2350 envs build.",
+      rec: ["Host test result", "Firmware size (flash %)"] },
+
+    { id: "T1", title: "Board, NeoPixel and button", sub: "U1 alone with the NeoPixel buffer and mode button.",
+      cmd: "pio run -e " + DBG + " -t upload\npio device monitor -b 115200",
+      setup: ["U1 RP2350B-Plus-W on the breadboard, powered from USB through a current meter.",
+              "U9 SN74AHCT1G125 on a breakout: chip 1 /OE → GND, 2 A ← GP8, 3 GND, 4 Y → R19 330 Ω → LED DIN, 5 VCC (header 6) → +5V, C13 100 nF.",
+              "NeoPixel module: 5V and GND from the board. SW3 between GP9 and GND."],
+      steps: ["Meter: no short between pin 40 (+5V) and GND, or pin 36 (3V3) and GND.",
+              "Flash the debug build. The monitor shows a <code>[boot]</code> line with <code>f_cpu 144 MHz</code>.",
+              "NeoPixel: start-up flashes, then a dim colour for the saved mode.",
+              "Press the button repeatedly: red → orange → yellow → green → cyan → blue → magenta → red (modes 0–6).",
+              "Unplug and replug: the same mode colour comes back (the setting was saved).",
+              "Note the PIO block and DMA channel on the <code>[boot]</code> line (the USB host isn't wired yet; it still claims them)."],
+      pass: "144 MHz, colours cycle through all 7 modes, mode survives power-off.",
+      rec: ["Boot line: PIO block", "Boot line: DMA channel", "Idle current (mA)"] },
+
+    { id: "T2", title: "Power budget", sub: "Fills in spec §4.2. Repeat the last row after T6.",
+      cmd: "pio run -e " + ENV + " -t upload\n# then, for the radio rows:\npio run -e " + BLE + " -t upload",
+      setup: ["USB current meter between the computer and the board."],
+      steps: ["Normal build, idle (dim NeoPixel): record the current.",
+              "Normal build, NeoPixel at its active brightness (send MIDI so it flashes): record the peak.",
+              "BLE build, advertising: record the current.",
+              "BLE build, connected to a phone or computer: record the current.",
+              "After T6: with your USB controller plugged into the host port and playing."],
+      pass: "Total with your controller stays under ~500 mA. If not: R11 → 66.5 kΩ (lower limit), lower NeoPixel brightness, or use a powered USB port.",
+      rec: ["Idle (mA)", "NeoPixel active (mA)", "BLE advertising (mA)", "BLE connected (mA)", "With controller (mA)"] },
+
+    { id: "T3", title: "MIDI IN (TRS)", sub: "H11L1M input, both Type A/B positions.",
+      cmd: "pio run -e " + DBG + " -t upload\npio device monitor -b 115200",
+      setup: ["J1 TRS jack → SW1 A/B → R1 220 Ω → U2 pin 1, U2 pin 2 back to J1. D1 1N4148 across pins 1–2 (cathode to pin 1).",
+              "U2 pin 6 → +5V, pin 5 → GND, C1 100 nF. Pin 4 → GP1, and R2 1 kΩ from pin 4 to <b>3V3</b> (not 5V).",
+              "A TRS MIDI source (synth, or a computer MIDI interface with a Type A adapter)."],
+      steps: ["Meter or scope on GP1 at idle: about 3.3 V, never above 3.4 V.",
+              "SW1 at A, Type A source: play notes. The monitor shows <code>[in] trs 9x nn vv</code> lines that match what you play.",
+              "Send MIDI clock: the monitor shows <code>[clock] N ticks/s from trs</code> (48 ticks/s at 120 BPM).",
+              "SW1 at B with a Type B source/adapter: notes arrive again.",
+              "Wrong A/B setting for the cable: nothing arrives, and nothing gets hot (D1 protects the opto)."],
+      pass: "Correct bytes in both positions; GP1 never above 3.3 V.",
+      rec: ["GP1 idle voltage", "Clock ticks/s at 120 BPM"] },
+
+    { id: "T4", title: "MIDI OUT (TRS)", sub: "Open-drain buffer into the 5 V current loop.",
+      cmd: "pio run -e " + DBG + " -t upload",
+      warn: "Don't connect J2 (MIDI OUT) back into J1 (MIDI IN). The thru echo would loop forever.",
+      setup: ["U3 SN74LVC1G07 on a breakout: chip 2 A ← GP0, 3 GND, 4 Y → R4 220 Ω → J2 sink pin (Tip for Type A), 5 VCC (header 6) → <b>3V3</b>, C2 100 nF.",
+              "R3 220 Ω from +5V → J2 source pin (Ring for Type A). R22 10 kΩ from GP0 to 3V3. SW2 A/B between the resistors and J2.",
+              "J2 → a MIDI interface input (with a MIDI monitor) or a synth. Computer connected to the board's USB-C."],
+      steps: ["Power up with the receiver connected: it shows no garbage or stuck notes at boot (R22 holds the line idle).",
+              "Put the board in mGB mode (cyan). From the computer, send notes to <b>ProMicroGal MIDI</b>: they come out of J2 (thru) and show on the monitor/synth.",
+              "Check both SW2 positions with the matching adapter type.",
+              "Optional: across R4 during a held note, about 1.1 V (≈5 mA loop current)."],
+      pass: "Received correctly in both positions; no boot garbage.",
+      rec: ["Receiver used", "Voltage across R4 (V)"] },
+
+    { id: "T5", title: "Game Boy link, no Game Boy", sub: "Level shifters, pulse widths, clock-direction switching.",
+      cmd: "pio run -e " + DBG + " -t upload",
+      setup: ["U4–U6 SN74LVC1T45 (pins 1 VCCA → 3V3, 2 GND, 3 A, 4 B, 5 DIR, 6 VCCB → +5V via JP1), C3–C8 100 nF each side.",
+              "U4: A ← GP2, B → R5 100 Ω → GB1 pin 5, DIR ← GP5 with R10 10 kΩ to GND, R8 100 kΩ B side to VCCB, R20 10 kΩ GP2 to 3V3.",
+              "U5: A ← GP3, B → R6 100 Ω → GB1 pin 2, DIR → 3V3. U6: B ← R7 100 Ω ← GB1 pin 3, A → GP4, DIR → GND, R9 100 kΩ B side to VCCB.",
+              "Scope on GB1 pins 5 and 2 (B side) and on GP5 (DIR). No Game Boy connected."],
+      steps: ["Idle: GB1 pin 5 (clock) ≈ 5 V, pin 3 ≈ 5 V (pull-up), pin 2 ≈ 0 V.",
+              "Hold the board in BOOT mode (no firmware running): GP5 (DIR) reads low (R10). Shifter in receive mode.",
+              "mGB mode (cyan), send notes from the computer: 8-pulse clock bursts on pin 5, data on pin 2, swinging 0–5 V.",
+              "Measure clock low and high time: each at least 1 µs.",
+              "Press the button to LSDJ Master Sync (orange): GP5 goes low; pin 5 stays high with no low glitch.",
+              "Press on to the next mode: GP5 goes high; pin 5 stays high with no glitch.",
+              "Optional: move JP1 to link pin 1 later, for a GBA (see T7)."],
+      pass: "B side swings 0–5 V; low/high ≥ 1 µs; direction changes without glitches (spec §6.4).",
+      rec: ["Clock low (µs)", "Clock high (µs)", "Glitch on direction change? (y/n)"] },
+
+    { id: "T6", title: "USB host port", sub: "PIO-USB, MIDI controller, power switch and fault handling.",
+      cmd: "pio run -e " + DBG + " -t upload\npio device monitor -b 115200",
+      setup: ["U7 TPS2553 or AP22653: 1 IN ← +5V (C10 100 nF), 2 GND, 3 EN ← GP10, 4 FAULT → GP11 with R12 10 kΩ to 3V3, 5 ILIM → R11 (68 kΩ as built) → GND, 6 OUT → host VBUS.",
+              "Host VBUS: C11 1 µF and C9 150 µF (+ to VBUS). J3 SparkFun breakout with its R1/R2 removed.",
+              "R13/R14 68 kΩ from CC1/CC2 to +5V. R15/R16 33 Ω: D+ → GP6, D− → GP7. U8 USBLC6-2SC6 optional."],
+      steps: ["After boot, before plugging anything in: J3 VBUS ≈ 5 V.",
+              "<code>[boot]</code> line: record the PIO block and DMA channel (any value other than -1 is fine).",
+              "Plug in a USB MIDI controller: <code>[host] MIDI device connected</code>.",
+              "Play: <code>[in] host 9x nn vv</code> lines match.",
+              "If it doesn't connect: fit R17/R18 (10 kΩ + 5.1 kΩ in series, D+ and D− to GND) and retry.",
+              "Still not: set <code>board_build.f_cpu = 240000000L</code> in <code>platformio.ini</code> (overclock), rebuild and retry. Note the result, then set it back.",
+              "Fault test: instead of the controller, load host VBUS with ~600 mA (an electronic load, or 8.2 Ω / 5 W resistor). NeoPixel turns steady red and the log shows <code>[host] power FAULT</code>.",
+              "Remove the load: <code>[host] power OK</code> within about 2 s and the mode colour returns.",
+              "Unplug and replug the controller a few times: disconnect/connect lines each time."],
+      pass: "Controller notes arrive; a fault is reported and recovers on its own.",
+      rec: ["PIO block / DMA", "Controller model", "R17/R18 needed? (y/n)", "CPU clock used"] },
+
+    { id: "T7", title: "All modes with a Game Boy", sub: "The real test: same behaviour as the Pro Micro build.",
+      cmd: "pio run -e " + ENV + " -t upload",
+      setup: ["Everything wired. A link cable to a DMG, then a GBC. LSDJ, Nanoloop and mGB available.",
+              "Normal build (no debug printing during timing tests)."],
+      steps: ["Mode 0 LSDJ Slave (red): LSDJ sync = Slave. DAW sends clock + start over USB. LSDJ follows the tempo. Notes 48–53 do their effects.",
+              "Mode 1 LSDJ Master (orange): LSDJ sync = Master, press play. The DAW sees MIDI clock over USB, and so does a TRS synth.",
+              "Mode 1 again with heavy USB traffic (DAW sending notes): tempo stays steady (USB interrupt risk, spec §6.6).",
+              "Mode 2 LSDJ Keyboard (yellow): notes from the USB controller and TRS play LSDJ; the low octave mutes and moves the cursor.",
+              "Mode 3 Nanoloop (green): Nanoloop slaves to incoming clock.",
+              "Mode 4 mGB (cyan): fast notes and chords from the USB controller; no stuck or missing notes.",
+              "Mode 5 LSDJ MI.MAP (blue, special LSDJ build): song rows follow incoming notes.",
+              "Mode 6 LSDJ MI.OUT (magenta): N/Q/X/Y commands send MIDI to TRS, USB and the host port.",
+              "Change modes with the controller plugged in and playing: no freeze (settings are saved on core1).",
+              "Repeat the key modes on a GBC, and a GBA if you have one. GBA: try JP1 on link pin 1."],
+      pass: "Every mode behaves like the Pro Micro build; mGB drops no notes; LSDJ sync is stable.",
+      rec: ["DMG result", "GBC result", "GBA result / JP1 setting", "GB_MIN_PULSE_US used"] },
+
+    { id: "T8", title: "Merged inputs and clock source", sub: "TRS + USB + host at once.",
+      cmd: "pio run -e " + DBG + " -t upload\npio device monitor -b 115200",
+      setup: ["TRS source on J1, the DAW on USB, a controller on the host port."],
+      steps: ["Play on all three at once: every <code>[in]</code> line is a complete, sensible message with the right source (trs / usb / host).",
+              "Start clock from the DAW: <code>[clock] source is now usb</code>.",
+              "Also start clock on the TRS source: ticks/s still report <code>from usb</code> only (no doubled tempo).",
+              "Stop the DAW clock: about 0.5 s later, <code>[clock] source is now trs</code>."],
+      pass: "No corrupted messages; clock taken from one source at a time.",
+      rec: ["Notes"] },
+
+    { id: "T9", title: "Web editor and saved settings", sub: "woz.lol editor over USB-MIDI.",
+      cmd: "pio run -e " + ENV + " -t upload",
+      setup: ["Chrome, Edge or Firefox (not Safari). <span class=\"mono\">https://woz.lol/arduinoboy/</span>"],
+      steps: ["Open the editor, allow MIDI and sysex access.",
+              "Pick <b>ProMicroGal MIDI</b> for both in and out, and connect. It works from any mode.",
+              "Settings load. Change one you can check (e.g. an mGB channel) and save.",
+              "Unplug the board, plug it back in, reconnect: the change is still there.",
+              "Save again while a controller is plugged into the host port and playing: no freeze; the controller keeps working (a brief pause is OK)."],
+      pass: "Editor connects; settings survive power-off; saving never hangs.",
+      rec: ["Browser", "Setting changed"] },
+
+    { id: "T10", title: "BLE-MIDI", sub: "Optional. Bluetooth firmware.",
+      cmd: "pio run -e " + BLE + " -t upload\n# with diagnostics:\nPLATFORMIO_BUILD_FLAGS=\"-DRP_DEBUG=1\" pio run -e " + BLE + " -t upload",
+      setup: ["A Mac (Audio MIDI Setup → MIDI Studio → Bluetooth) or a phone/tablet BLE-MIDI app."],
+      steps: ["Connect to <b>ProMicroGal</b>. Note whether the host asks to pair.",
+              "Send notes in mGB mode: the Game Boy plays (debug: <code>[in] ble</code>).",
+              "With a Game Boy in LSDJ Master or MI.OUT: MIDI arrives on the BLE host.",
+              "Judge timing: notes should feel playable. Don't use BLE as the clock source for sync (spec §6.10).",
+              "Repeat T7's mGB step with BLE connected: the Game Boy timing is unaffected."],
+      pass: "Notes arrive both ways; no effect on Game Boy timing.",
+      rec: ["Host / app", "Pairing needed? (y/n)", "Timing notes"] },
+
+    { id: "T11", title: "Robustness", sub: "Hot-plug and power sequencing.",
+      cmd: "pio run -e " + ENV + " -t upload",
+      setup: ["Everything wired, Game Boy and controller available."],
+      steps: ["mGB playing: unplug and replug the controller 20 times. No reset, hang or stuck notes.",
+              "Board unplugged from USB, Game Boy on and connected for a minute: board LEDs stay off (no back-power through the link), 3V3 near 0 V.",
+              "Then power the board: it starts normally and the Game Boy link works.",
+              "Change modes repeatedly while the controller plays: no freeze."],
+      pass: "No resets, hangs or damage.",
+      rec: ["Notes"] }
+  ];
+  var STATUS = [["todo", "Not started"], ["pass", "Pass"], ["fail", "Fail"], ["blocked", "Blocked"]];
+
+  var MAIN_JS = document.getElementById("main-js").textContent;
+  var PAGE_CSS = document.getElementById("page-css").textContent;
+  var WRAP_HTML = document.querySelector(".wrap").outerHTML;
+
+  var state = { status: {}, steps: {}, rec: {}, notes: {} };
+  try {
+    var p = JSON.parse(document.getElementById("bringup-state").textContent || "{}");
+    ["status", "steps", "rec", "notes"].forEach(function (k) { if (p && p[k] && typeof p[k] === "object") state[k] = p[k]; });
+  } catch (e) {}
+
+  var mode = "pending", artifactApi = null, dirty = false, timer = null;
+  var openIds = {};
+
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function st(id) { var s = state.status[id]; return s === "pass" || s === "fail" || s === "blocked" ? s : "todo"; }
+  function label(s) { for (var i = 0; i < STATUS.length; i++) if (STATUS[i][0] === s) return STATUS[i][1]; return ""; }
+
+  function renderCounts() {
+    var c = { todo: 0, pass: 0, fail: 0, blocked: 0 };
+    TESTS.forEach(function (t) { c[st(t.id)]++; });
+    var n = TESTS.length;
+    document.getElementById("m-pass").style.width = (100 * c.pass / n) + "%";
+    document.getElementById("m-fail").style.width = (100 * c.fail / n) + "%";
+    document.getElementById("m-block").style.width = (100 * c.blocked / n) + "%";
+    var next = null;
+    for (var i = 0; i < TESTS.length; i++) { if (st(TESTS[i].id) !== "pass") { next = TESTS[i]; break; } }
+    document.getElementById("counts").innerHTML =
+      "<span><b>" + c.pass + "</b> passed</span><span><b>" + c.fail + "</b> failed</span><span><b>" + c.blocked + "</b> blocked</span><span><b>" + c.todo + "</b> not started</span>" +
+      (next ? "<span>Next: <b>" + esc(next.id) + "</b> " + esc(next.title) + "</span>" : "<span><b>All tests passed</b></span>");
+  }
+
+  function renderList() {
+    var html = "";
+    TESTS.forEach(function (t) {
+      var s = st(t.id);
+      html += '<details class="test" id="card-' + t.id + '"' + (openIds[t.id] ? " open" : "") + '><summary>' +
+        '<span class="tid">' + t.id + '</span><span class="ttitle">' + esc(t.title) + '<small>' + esc(t.sub) + '</small></span>' +
+        '<span class="pill" data-s="' + s + '">' + label(s) + '</span></summary><div class="tbody">';
+      if (t.warn) html += '<div class="warn">' + t.warn + '</div>';
+      html += '<div><h3>Firmware</h3><div class="cmd"><button type="button" class="btn" data-copy="' + t.id + '">Copy</button><pre>' + esc(t.cmd) + '</pre></div></div>';
+      html += '<div><h3>Setup</h3><ul>' + t.setup.map(function (x) { return "<li>" + x + "</li>"; }).join("") + '</ul></div>';
+      html += '<div><h3>Procedure</h3><ul class="steps">';
+      t.steps.forEach(function (x, i) {
+        var key = t.id + "-" + i, sid = "s-" + key;
+        html += '<li><label for="' + sid + '"><input type="checkbox" id="' + sid + '" data-step="' + key + '"' + (state.steps[key] ? " checked" : "") + '><span>' + x + '</span></label></li>';
+      });
+      html += '</ul></div>';
+      html += '<div><h3>Pass when</h3><div class="passbox">' + t.pass + '</div></div>';
+      if (t.rec && t.rec.length) {
+        html += '<div><h3>Record</h3><div class="rec">';
+        t.rec.forEach(function (r, i) {
+          var key = t.id + "-" + i, rid = "r-" + key;
+          html += '<label for="' + rid + '">' + esc(r) + '<input type="text" id="' + rid + '" data-rec="' + key + '" value="' + esc(state.rec[key] || "") + '"></label>';
+        });
+        html += '</div></div>';
+      }
+      html += '<div><h3>Notes</h3><textarea id="n-' + t.id + '" data-notes="' + t.id + '" placeholder="Observations, scope readings, what to try next">' + esc(state.notes[t.id] || "") + '</textarea></div>';
+      html += '<div><h3>Result</h3><div class="statusrow" role="group" aria-label="Result of ' + t.id + '">';
+      STATUS.forEach(function (o) {
+        html += '<button type="button" data-status="' + t.id + '" data-s="' + o[0] + '" aria-pressed="' + (s === o[0]) + '">' + o[1] + '</button>';
+      });
+      html += '</div></div></div></details>';
+    });
+    document.getElementById("list").innerHTML = html;
+  }
+
+  function renderSave(msg) {
+    var el = document.getElementById("save");
+    el.textContent = "";
+    var span = document.createElement("span"); span.textContent = msg; el.appendChild(span);
+    if (dirty && mode === "artifact") {
+      var b = document.createElement("button"); b.type = "button"; b.textContent = "Save now";
+      b.addEventListener("click", saveNow); el.appendChild(b);
+    }
+  }
+
+  function buildDocument() {
+    var json = JSON.stringify(state).replace(/</g, "\\u003c");
+    var lt = "<";
+    return "<!doctype html><html><head><meta charset=utf8><meta name=viewport content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><style>" +
+      ":root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}" +
+      lt + "/style></head><body>" +
+      lt + "title>ProMicroGal Bring-up Checklist" + lt + "/title>\n" +
+      lt + "meta name=\"claude:viewport-fit-sides\" content=\"cover\">\n" +
+      lt + "link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap\">\n" +
+      lt + "style id=\"page-css\">" + PAGE_CSS + lt + "/style>\n" + WRAP_HTML + "\n" +
+      lt + "script type=\"application/json\" id=\"bringup-state\">" + json + lt + "/script>\n" +
+      lt + "script id=\"main-js\">" + MAIN_JS + lt + "/script>\n" + lt + "/body></html>";
+  }
+
+  function saveLocal() { try { localStorage.setItem("pmg-bringup-state", JSON.stringify(state)); } catch (e) {} }
+  function stashOpen() { try { sessionStorage.setItem("pmg-bringup-open", JSON.stringify(openIds)); } catch (e) {} }
+
+  function saveNow() {
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (!dirty) return;
+    if (mode !== "artifact" || !artifactApi) { saveLocal(); dirty = false; renderSave("Saved in this browser only"); return; }
+    renderSave("Saving…");
+    stashOpen();
+    artifactApi.publish(buildDocument()).then(function () { dirty = false; renderSave("Saved"); }, function (err) {
+      var code = err && err.code;
+      if (code === "conflict") { renderSave("Updated elsewhere, reloading…"); return; }
+      if (["not_writer", "not_granted", "not_declared", "capability_disabled", "capability_removed", "consent_required"].indexOf(code) >= 0) {
+        mode = "local"; saveLocal(); dirty = false; renderSave("You can't save to this page, so changes are kept in this browser only"); return;
+      }
+      if (code === "rate_limited") { renderSave("Saving too often; will try again shortly"); timer = setTimeout(saveNow, 15000); return; }
+      renderSave("Couldn't save. Try Save now in a moment.");
+    });
+  }
+
+  function changed(delay) {
+    dirty = true;
+    if (mode === "artifact") {
+      renderSave("Unsaved changes. Saving in a few seconds…");
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(saveNow, delay);
+    } else if (mode === "pending") { saveLocal(); renderSave("Saved in this browser for now"); }
+    else { saveLocal(); dirty = false; renderSave("Saved in this browser only"); }
+  }
+
+  var list = document.getElementById("list");
+  list.addEventListener("change", function (e) {
+    var t = e.target;
+    if (t.dataset.step) { state.steps[t.dataset.step] = t.checked; changed(4000); }
+    else if (t.dataset.rec) { state.rec[t.dataset.rec] = t.value; changed(2500); }
+    else if (t.dataset.notes) { state.notes[t.dataset.notes] = t.value; changed(2500); }
+  });
+  list.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.status) {
+      state.status[b.dataset.status] = b.dataset.s;
+      var card = document.getElementById("card-" + b.dataset.status);
+      Array.prototype.forEach.call(card.querySelectorAll("[data-status]"), function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+      var pill = card.querySelector(".pill"); pill.setAttribute("data-s", b.dataset.s); pill.textContent = label(b.dataset.s);
+      renderCounts(); changed(3000);
+    } else if (b.dataset.copy) {
+      var t = null; TESTS.forEach(function (x) { if (x.id === b.dataset.copy) t = x; });
+      if (!t) return;
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1500); };
+      var fallback = function () {
+        var pre = b.parentNode.querySelector("pre"), r = document.createRange(); r.selectNodeContents(pre);
+        var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); b.textContent = "Selected";
+      };
+      try { navigator.clipboard.writeText(t.cmd).then(done, fallback); } catch (err) { fallback(); }
+    }
+  });
+  list.addEventListener("toggle", function (e) {
+    var d = e.target; if (!d.id || d.id.indexOf("card-") !== 0) return;
+    var id = d.id.slice(5); if (d.open) openIds[id] = true; else delete openIds[id];
+  }, true);
+
+  try { var o = JSON.parse(sessionStorage.getItem("pmg-bringup-open") || "null"); if (o) openIds = o; } catch (e) {}
+  if (!Object.keys(openIds).length) {
+    for (var i = 0; i < TESTS.length; i++) { if (st(TESTS[i].id) !== "pass") { openIds[TESTS[i].id] = true; break; } }
+  }
+  renderCounts(); renderList(); renderSave("");
+
+  var useFn = window.claude && typeof window.claude.use === "function" ? window.claude.use : null;
+  if (!useFn) {
+    mode = "local";
+    try {
+      var local = JSON.parse(localStorage.getItem("pmg-bringup-state") || "null");
+      if (local && typeof local === "object") { ["status", "steps", "rec", "notes"].forEach(function (k) { if (local[k]) state[k] = local[k]; }); renderCounts(); renderList(); }
+    } catch (e) {}
+    renderSave("Changes are kept in this browser only");
+  } else {
+    useFn.call(window.claude, "artifact").then(function (api) {
+      if (api && typeof api.publish === "function") { artifactApi = api; mode = "artifact"; if (dirty) changed(2000); else renderSave(""); }
+      else { mode = "local"; renderSave("Changes are kept in this browser only"); }
+    }, function () { mode = "local"; renderSave("Changes are kept in this browser only"); });
+  }
+})();
+</script>

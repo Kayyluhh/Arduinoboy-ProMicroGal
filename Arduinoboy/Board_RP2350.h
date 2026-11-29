@@ -256,6 +256,23 @@ extern RpMidiPort rpMidi;
 void midiThru(uint8_t b);            // echo a received byte to TRS MIDI OUT only
 void rpUsbMidiInit();                // USB-MIDI device setup (called from usbMidiInit)
 
+// ---- Diagnostics (Debug_RP2350.ino) ---------------------------------------
+// RP_DEBUG=1 (env rp2350b_plus_w_debug) prints bring-up diagnostics on the
+// USB serial port: boot configuration, each received MIDI message with its
+// source, clock-source changes, USB host and power events, skipped saves.
+// Printing happens only from core0's idle path (setMode), never during the
+// Game Boy bit-banging. With RP_DEBUG=0 all of it compiles out.
+#ifndef RP_DEBUG
+#define RP_DEBUG 0
+#endif
+extern volatile int8_t   rpDiagPioBlock;             // PIO block PIO-USB got (-1: none)
+extern volatile int8_t   rpDiagDmaCh;                // DMA channel PIO-USB got (-1: none)
+extern volatile uint16_t rpDiagFaultCount;           // host-port power faults so far
+extern volatile uint16_t rpDiagCommitsSkipped;       // settings saves skipped (core1 busy)
+void rpDebugService();                               // core0 idle: print what changed
+void rpDebugLogInput(const uint8_t *msg, uint16_t len, RpMidiSource src);
+void rpDebugClockSource(RpMidiSource src);
+
 // ---- Hooks (implemented in Board_RP2350.ino) ------------------------------
 void boardInit();
 void boardLedsService();

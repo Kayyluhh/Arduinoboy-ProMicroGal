@@ -75,10 +75,13 @@ void boardInit()
   REAL_DIGITAL_WRITE(RP_PIN_GB_OUT, LOW);
   REAL_PIN_MODE(RP_PIN_GB_OUT, OUTPUT);
 
-  rpPixel.begin();          // claims a PIO0 state machine (PIO-USB uses PIO2)
+  rpPixel.begin();          // claims a PIO0 state machine (PIO-USB takes a free block)
   rpPixel.clear();
   rpPixel.show();
 
+#if RP_DEBUG
+  Serial.begin(115200);     // USB serial (CDC) for bring-up diagnostics
+#endif
   rpCore0Ready = true;      // core1 may now start the USB host and power the port
 }
 
@@ -121,6 +124,9 @@ void boardDigitalWrite(int pin, int value)
 void boardLedsService()
 {
   rpRender(false);
+#if RP_DEBUG
+  rpDebugService();
+#endif
 }
 
 #endif // USE_RP2350

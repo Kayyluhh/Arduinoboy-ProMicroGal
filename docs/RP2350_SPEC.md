@@ -408,6 +408,7 @@ The no-install editor at [woz.lol/arduinoboy](https://woz.lol/arduinoboy/) (sour
 | 5 | PCB | After phase 3 |
 
 Build notes:
+- Envs: `rp2350b_plus_w` (normal), `rp2350b_plus_w_debug` (adds `RP_DEBUG=1` diagnostics on USB serial: boot PIO/DMA, received messages by source, clock-source changes, host and power events, skipped saves), `rp2350b_plus_w_ble` (adds BLE-MIDI). The procedure for each bench test, with its firmware, is in `docs/RP2350_BRINGUP_CHECKLIST.html`.
 - `pio run -e rp2350b_plus_w`. Phase 0: RAM 72.7 kB (13.9 %), flash 313 kB. Phase 2: RAM 81.3 kB (15.5 %), flash 346 kB. Phase 3: RAM 99.0 kB (18.9 %), flash 358 kB. Phase 4 (`rp2350b_plus_w_ble`): RAM 118 kB (22.5 %), flash 499 kB.
 - `test_host/run.sh` runs host unit tests of the MIDI router: merging, running status, sysex, real-time, the clock-source rule, USB packets and thru, including BLE as a source (49 checks); the USB host-port power logic against a modelled latch-off switch, plus the PIO/DMA choice (12 checks); and the BLE-MIDI codec (20 checks). They compile the sources against stub Arduino/USB classes, so they test the logic, not the USB hardware.
 - The NeoPixel library is pulled from GitHub at a pinned tag, so builds don't depend on the PlatformIO registry.

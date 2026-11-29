@@ -116,10 +116,16 @@ static void rpEmitInput(const uint8_t *msg, uint16_t len, RpMidiSource src)
     const bool held = rpClockSource != RP_SRC_NONE && rpClockSource != src &&
                       (now - rpClockLastMs) < RP_CLOCK_RELEASE_MS;
     if (held) return;                                    // another source owns the clock
+#if RP_DEBUG
+    if (rpClockSource != src) rpDebugClockSource(src);
+#endif
     rpClockSource = src;
     rpClockLastMs = now;
   }
   rpQPush(msg, len, src);
+#if RP_DEBUG
+  rpDebugLogInput(msg, len, src);
+#endif
 }
 
 // Number of MIDI bytes in a USB-MIDI 1.0 event packet, indexed by its CIN.

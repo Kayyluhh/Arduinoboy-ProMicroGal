@@ -20,7 +20,6 @@ volatile bool rpHostFault = false;
 // ---- Settings commit (see EEPROM_COMMIT in Board_RP2350.h) -------------------
 static volatile bool rpHostLoopRunning = false;      // core1 is in loop1()
 static volatile bool rpCommitRequested = false;      // core0 -> core1
-static uint32_t rpCommitsSkipped = 0;                // core1 didn't answer in time
 
 bool rpEepromCommit()
 {
@@ -29,7 +28,7 @@ bool rpEepromCommit()
   const uint32_t start = millis();
   while (rpCommitRequested) {
     if (millis() - start > RP_COMMIT_WAIT_MS) {
-      rpCommitsSkipped++;                            // core1 stuck: skip rather than hang.
+      rpDiagCommitsSkipped = rpDiagCommitsSkipped + 1;   // core1 stuck: skip rather than hang.
       return false;                                  // The request stays set, so core1
     }                                                // saves when it recovers.
   }
@@ -98,6 +97,7 @@ static void rpPowerService()
         } else {
           rpSetEnable(false);
           rpHostFault = true;
+          rpDiagFaultCount = rpDiagFaultCount + 1;
           rpPwrState = RP_PWR_COOLDOWN;
           rpPwrSince = now;
         }
@@ -199,6 +199,8 @@ void setup1()
   cfg.pio_tx_num = (uint8_t)block;
   cfg.pio_rx_num = (uint8_t)block;
   cfg.tx_ch      = (uint8_t)dmaCh;
+  rpDiagPioBlock = (int8_t)block;
+  rpDiagDmaCh    = (int8_t)dmaCh;
   USBHost.configure_pio_usb(1, &cfg);
   USBHost.begin(1);
 

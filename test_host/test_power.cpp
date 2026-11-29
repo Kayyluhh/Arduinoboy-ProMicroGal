@@ -55,6 +55,8 @@ inline uint32_t tuh_midi_packet_read_n(uint8_t, uint8_t *, uint32_t) { return 0;
 
 #include "../Arduinoboy/Board_RP2350.h"
 volatile bool rpCore0Ready = true;
+volatile int8_t rpDiagPioBlock = -1, rpDiagDmaCh = -1;
+volatile uint16_t rpDiagFaultCount = 0, rpDiagCommitsSkipped = 0;
 #include "../Arduinoboy/UsbHost_RP2350.ino"
 
 static int failures = 0, checks = 0;
@@ -96,6 +98,7 @@ int main()
   //    retries, straight to cooldown.
   start(0); run(1000); g_overload = 1; run(15);
   CHECK(g_en == 0 && rpHostFault, "late fault: switched off");
+  CHECK(rpDiagFaultCount > 0, "faults are counted for the debug log");
   CHECK(g_enToggles == 2, "late fault: no quick retries");
 
   // 6. PIO-USB avoids the blocks the radio driver (PIO2) and NeoPixel (PIO0)
@@ -107,6 +110,7 @@ int main()
   start(0);
   CHECK(g_cfgPio == 1, "PIO-USB placed on the only free block (PIO1)");
   CHECK(g_cfgDma == 2, "PIO-USB uses a free DMA channel, not channel 0");
+  CHECK(rpDiagPioBlock == 1 && rpDiagDmaCh == 2, "chosen block and channel recorded for the debug log");
 
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
