@@ -167,6 +167,8 @@ side, with **VCCB = +5V** (default) or link pin 1, chosen by solder jumper JP1.
 - **D− must be D+ + 1**, which is Pico-PIO-USB's default `PIO_USB_PINOUT_DPDM` [DS Pico-PIO-USB source].
 - About the D+/D− pull-downs: the library already enables the internal pull-downs
   (`gpio_pull_down()`) [DS]. Fit R17/R18 only if devices fail to enumerate without them.
+  If they are fitted, the internal pull-downs end up in parallel with them. Assuming roughly 50 kΩ internal (**verify** against the RP2350 datasheet), that gives about 11.6 kΩ, below USB's 15 kΩ ±5%.
+  It is very likely still functional, but to stay within spec the firmware should call `gpio_disable_pulls()` on GP6/GP7 after `configure_pio_usb()` whenever R17/R18 are fitted (make it a build flag).
 - **VBUS is always on** (EN high) once firmware is running. This is common practice but not strictly
   USB-C compliant, which would require switching VBUS on only after a device is detected. That
   compliance upgrade is a PCB-revision option (e.g. TI TPS25810), not a breadboard requirement.
