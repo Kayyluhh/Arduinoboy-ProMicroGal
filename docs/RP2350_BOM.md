@@ -60,7 +60,8 @@ open-drain buffer. Not chosen: some receivers draw power from pin 4 and may fail
 | R15, R16 | 2 | 27 Ω | Series D+ / D−, matching the 27 Ω used on the board's own USB (R11/R12 on the Waveshare schematic). |
 | R17, R18 | 2 | 15 kΩ | Host pull-downs on D+ / D−. Fit them by default, or leave them unfitted (DNP) if PIO-USB's internal pull-downs prove enough. **verify** in firmware. |
 | C9 | 1 | 120–150 µF, 10 V (electrolytic or polymer) | Bulk capacitance on host VBUS. **verify** the USB 2.0 host requirement. |
-| C10, C11 | 2 | 100 nF / 1 µF | TPS2553 input and output decoupling, per its datasheet. |
+| C10 | 1 | 100 nF | TPS2553 input decoupling. **verify** the value against the datasheet. |
+| C11 | 1 | 1 µF | TPS2553 output decoupling, next to the switch (C9 is the bulk cap at the port). **verify** the value against the datasheet. |
 | U8 | 1 | ST USBLC6-2SC6 (SOT-23-6) | ESD protection on D+ / D−. Optional but recommended for an exposed port. |
 
 ## Status NeoPixel
@@ -105,3 +106,74 @@ not needed with the SN74LVC1T45).
 | GP23 | Onboard LED2 (status) |
 | GP36–39 | Reserved: onboard radio (RM2) |
 | GP46 / GP47 | Reserved: VSYS sense / PSRAM CS (onboard) |
+
+---
+
+## Master ordering list (all sections combined)
+
+This is the single list to order from. "Per board" is the count for one finished unit. "Suggested
+order" adds spares for prototyping and for parts lost while soldering. Resistors are listed as
+values; for breadboard prototyping use through-hole (1/4 W) parts, and for the PCB use 0805 SMD.
+Package choice for the PCB is up to you, except for the 0.5 W note on the 3.3V MIDI alternative,
+which is not used here.
+
+### ICs and semiconductors
+
+| Part number | Description | Package | Per board | Refs | Suggested order |
+|---|---|---|---|---|---|
+| SN74LVC1T45DBVR (TI) | 1-bit dual-supply level translator | SOT-23-6 | 3 | U4, U5, U6 | 8 |
+| SN74LVC1G07DBVR (TI) | Open-drain buffer (MIDI OUT) | SOT-23-5 | 1 | U3 | 3 |
+| SN74AHCT1G125DBVR (TI) | 3.3V→5V buffer (NeoPixel data) | SOT-23-5 | 1 | U9 | 3 |
+| TPS2553DBVR (TI) | Current-limited USB power switch (**verify** active-high EN) | SOT-23-6 | 1 | U7 | 3 |
+| USBLC6-2SC6 (ST) | USB D+/D− ESD protection | SOT-23-6 | 1 | U8 | 3 |
+| H11L1M (onsemi) | Schmitt-trigger opto (MIDI IN) | DIP-6 (or H11L1SM SMD) | 1 | U2 | 2 |
+| 1N4148 | Small-signal diode | DO-35 (or 1N4148W SOD-123) | 1 | D1 | 5 |
+| WS2812B | Addressable RGB LED | 5050 (or 2020) | 1 | LED1 | 3 |
+
+### Modules, connectors and switches
+
+| Part | Description | Per board | Refs | Suggested order |
+|---|---|---|---|---|
+| Waveshare RP2350B-Plus-W | MCU board (A4 stepping) | 1 | U1 | 1 (already have) |
+| SparkFun USB C Vertical Breakout – PTH | USB host port (remove R1, R2) | 1 | J3 | 1–2 |
+| PJ-320 3.5 mm TRS socket | MIDI IN / OUT | 2 | J1, J2 | 4 |
+| Game Boy link socket | Same as current `gb-link-socket` | 1 | GB1 | 2 |
+| DPDT slide switch (e.g. C&K JS202011SCQN, **verify**) | TRS A/B select | 2 | SW1, SW2 | 4 |
+| 6×6 mm tactile switch (e.g. C&K PTS645, **verify**) | Mode button | 1 | SW3 | 3 |
+
+### Resistors
+
+| Value | Per board | Refs | Suggested order |
+|---|---|---|---|
+| 27 Ω | 2 | R15, R16 | 10 |
+| 100 Ω | 3 | R5, R6, R7 | 10 |
+| 220 Ω | 3 | R1, R3, R4 | 10 |
+| 330 Ω | 1 | R19 | 10 |
+| 1 kΩ | 1 | R2 | 10 |
+| 10 kΩ | 2 | R10, R12 | 10 |
+| 15 kΩ | 2 | R17, R18 | 10 |
+| 56 kΩ | 2 | R13, R14 | 10 |
+| 100 kΩ | 2 | R8, R9 | 10 |
+| R_ILIM (value from the TPS2553 datasheet for ~0.5 A) | 1 | R11 | 5 |
+
+### Capacitors
+
+| Value | Per board | Refs | Suggested order |
+|---|---|---|---|
+| 100 nF ceramic | 11 | C1, C2, C3–C8, C10, C12, C13 | 30 |
+| 1 µF ceramic | 1 | C11 | 10 |
+| 10 µF ceramic or electrolytic | 1 | C14 | 5 |
+| 120–150 µF, 10 V electrolytic or polymer (**verify** the USB requirement) | 1 | C9 | 3 |
+
+### Breadboard prototyping only (not on the final PCB)
+
+| Part | Qty | For |
+|---|---|---|
+| SOT-23-6 to DIP breakout board | 5 (+3 spare) | U4, U5, U6, U7, U8 |
+| SOT-23-5 to DIP breakout board | 2 (+2 spare) | U3, U9 |
+| WS2812B on a breakout, or a single "NeoPixel" module | 1 | LED1 (5050 parts are hard to hand-wire) |
+
+If a breakout board is labelled for one package but you fit the other, its pin numbers won't match
+the chip's. For example, a SOT-23-5 part on a SOT-23-6 board leaves one pad empty and shifts the
+numbering on the top side. Buy both types and wire from each IC's datasheet pinout, not from the
+breakout's silkscreen.
