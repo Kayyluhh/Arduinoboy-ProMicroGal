@@ -157,6 +157,18 @@ most passives, but a few parts need a larger package. See "Final PCB notes" belo
 | 100 kΩ | 4 | R8, R9, R20, R21 | 10 |
 | 59 kΩ **1%** | 1 | R11 | 5 |
 
+**Using resistors you already have.** None of these values is critical to the exact ohm:
+
+| Ref | Listed | Also fine | Why |
+|---|---|---|---|
+| R11 | 59 kΩ 1% | 56, 62 or 68 kΩ | Sets the U7 current limit. From the datasheet equations: 56 kΩ gives TPS2553 422–522 mA, AP22653 382–489 mA; 68 kΩ gives 347–435 / 310–400 mA. Don't go below 56 kΩ, or the maximum climbs past ≈500 mA. |
+| R13, R14 | 56 kΩ | 47 or 68 kΩ | USB-C Rp pull-ups. With a device's 5.1 kΩ, the CC pin sits at 0.49 V (47 kΩ) or 0.35 V (68 kΩ), still the "default USB power" level. That threshold (about 0.66 V) is from memory of the USB Type-C spec, so treat it as not yet checked. |
+| R17, R18 | 15 kΩ | leave off | Optional. The USB host library enables the internal pull-downs. |
+| R15, R16 | 22 Ω | 27–33 Ω | USB series resistors. |
+| R19 | 330 Ω | 220–470 Ω | NeoPixel data series resistor. |
+| R8, R9, R20, R21 | 100 kΩ | 47–100 kΩ | Weak pull-ups/downs. |
+| R1, R3, R4 | 220 Ω | keep 220 Ω | Set by the MIDI spec (CA-033). |
+
 ### Capacitors
 
 | Value | Per board | Refs | Suggested order |
