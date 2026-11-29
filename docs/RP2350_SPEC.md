@@ -304,6 +304,10 @@ Add an `#elif defined(ARDUINO_ARCH_RP2040)` branch next to the existing per-boar
   one IN and one OUT endpoint, and 16 virtual cables [DS `README_midi_host.md`].
 - Pass received MIDI to core0 through a **lock-free queue**, not by calling mode code from core1.
 - Raise GP10 (EN) only after the host stack is running. If GP11 (FAULT) goes low, flash the NeoPixel red and keep running.
+- **Latch-off retry (required if U7 is an AP22653A or TPS2553-1):** a latch-off part "will remain latched off until power is cycled or the device enable is toggled" once an overload lasts past its 2–20 ms (6 ms typ) deglitch [DS DS41186].
+  - Enabling into C9 at the current limit takes about 150 µF × 5 V ÷ 0.36–0.46 A ≈ 1.6–2.1 ms [EST]. That is close to the 2 ms minimum, so an occasional latch at enable is possible.
+  - Rule: if FAULT asserts within 50 ms of enabling, pulse EN low for about 1 ms and re-enable, up to 3 times. Keep the pulse short: the AP22653A discharges OUT through 600 Ω when disabled (τ ≈ 90 ms with C9).
+  - After that, retry once a second and show the fault on the NeoPixel.
 
 ### 6.8 Settings storage
 - arduino-pico emulates EEPROM in flash. Call `EEPROM.begin(256)` before first use, and call **`EEPROM.commit()` after writes**,

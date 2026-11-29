@@ -55,7 +55,7 @@ open-drain buffer. Not chosen: some receivers draw power from pin 4 and may fail
 
 | Ref | Qty | Part | Notes |
 |---|---|---|---|
-| U7 | 1 | TI TPS2553DBVR (SOT-23-6), **or** Diodes AP22653W6-7 (SOT26) | Current-limited VBUS switch, input from +5V (pin 40). Both parts have the **same pinout**: 1 IN, 2 GND, 3 EN (**active-high**), 4 FAULT, 5 ILIM, 6 OUT [SLVS841G; DS41186]. Avoid the active-low versions (TPS2552, AP22652) and the latch-off versions (TPS2553-1, AP22653A). |
+| U7 | 1 | TI TPS2553DBVR (SOT-23-6), **or** Diodes AP22653W6-7 (SOT26) | Current-limited VBUS switch, input from +5V (pin 40). Both parts have the **same pinout**: 1 IN, 2 GND, 3 EN (**active-high**), 4 FAULT, 5 ILIM, 6 OUT [SLVS841G; DS41186]. Avoid the active-low versions (TPS2552, AP22652). The latch-off versions (TPS2553-1, **AP22653AW6-7**) are usable **only** with the firmware retry rule in spec §6.7, because they can latch off while charging C9 at enable. Prefer the non-latching parts. |
 | R11 | 1 | 59 kΩ 1% | The same value works for either U7 part. TPS2553: 400–500 mA. AP22653: 361–464 mA, from Diodes' best-fit equations (min 28955/R^1.075, typ 30321/R^1.055, max 31033/R^1.031). TPS2553 figure: This is TI's own worked example for keeping the limit under 500 mA to protect an upstream supply (SLVS841G §9.2.1.2.2). The upstream supply here is the computer's USB port. |
 | R12 | 1 | 10 kΩ | Pull-up on the open-drain FAULT output to 3V3. The datasheet test conditions use 10 kΩ; its typical application uses 100 kΩ. Optional if the GPIO's internal pull-up is enabled. |
 | R13, R14 | 2 | 56 kΩ | Rp: CC1 and CC2 to +5V. Marks the port as a power source (default USB power). |
