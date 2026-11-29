@@ -8,6 +8,7 @@ branch holds this port; `master` is the working Pro Micro build.
 - `docs/RP2350_SPEC.md`: design spec covering hardware blocks, GPIO map, firmware design, implementation phases (§6A), bring-up tests (§7) and open items (§8).
 - `docs/RP2350_BOM.md`: parts, with a master ordering list and the prototype's as-built values.
 - `docs/RP2350_BRINGUP_CHECKLIST.html`: bench procedure for T0–T11, with the firmware to flash for each test.
+- `docs/RP2350_WIREMAP.md`: every net and every component pin, with the net-label/bus naming scheme for the new schematic. **Generated:** edit `tools/wiremap.py` and run `python3 tools/wiremap.py`; it fails if a net has only one connection.
 - `ProMicroGal_KiCad/`: the existing Pro Micro schematic. The RP2350 PCB isn't drawn yet.
 
 ## Build
