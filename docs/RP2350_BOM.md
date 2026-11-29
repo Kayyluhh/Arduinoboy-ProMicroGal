@@ -59,7 +59,7 @@ open-drain buffer. Not chosen: some receivers draw power from pin 4 and may fail
 | R13, R14 | 2 | 56 kΩ | Rp: CC1 and CC2 to +5V. Marks the port as a power source (default USB power). |
 | R15, R16 | 2 | 22 Ω | Series D+ / D−. The Pico-PIO-USB README says "Series 22ohm resitors are better". |
 | R17, R18 | 2 | 15 kΩ | Host pull-downs on D+ / D− at the USB 2.0 value. Optional: Pico-PIO-USB already turns on the internal pull-downs (`gpio_pull_down()` in `pio_usb_host_add_port`). Put the footprints on the PCB. On the breadboard, try first with them left off. |
-| C9 | 1 | 150 µF, 10–16 V low-ESR electrolytic or polymer | Bulk capacitance on host VBUS. 120 µF is the **minimum** (TI's typical application shows 120 µF on OUT, labelled "USB requirement"). 150 µF or 220 µF are standard values that are easier to find. Don't go below 120 µF. |
+| C9 | 1 | 150 µF, 16 V aluminium electrolytic (radial; low-ESR preferred). An aluminium-polymer electrolytic also works. **Not a film capacitor.** Polarised: + to host VBUS. | Bulk capacitance on host VBUS. 120 µF is the **minimum** (TI's typical application shows 120 µF on OUT, labelled "USB requirement"). 150 µF or 220 µF are standard values that are easier to find. Don't go below 120 µF. |
 | C10 | 1 | 100 nF ceramic | TPS2553 IN to GND, as close to the IC as possible (datasheet: "0.1µF or greater"). |
 | C11 | 1 | 1 µF ceramic | Optional local OUT capacitor next to the switch (the datasheet characterises switching with C_L = 1 µF). C9 is the bulk cap at the port. |
 | U8 | 1 | ST USBLC6-2SC6 (SOT-23-6) | ESD protection on D+ / D−. Optional but recommended for an exposed port. |
@@ -162,7 +162,7 @@ most passives, but a few parts need a larger package. See "Final PCB notes" belo
 | 100 nF ceramic | 11 | C1, C2, C3–C8, C10, C12, C13 | 30 |
 | 1 µF ceramic | 1 | C11 | 10 |
 | 10 µF ceramic or electrolytic | 1 | C14 | 5 |
-| 150 µF (≥120 µF), 10–16 V low-ESR electrolytic or polymer | 1 | C9 | 3 |
+| 150 µF (≥120 µF), 16 V aluminium electrolytic, radial (polymer electrolytic OK; not film) | 1 | C9 | 3 |
 
 ### Breadboard prototyping only (not on the final PCB)
 
@@ -209,7 +209,7 @@ Wiring for a host receptacle:
 |---|---|---|---|
 | R3, R4 | 220 Ω (MIDI OUT) | **1206** | The MIDI spec (CA-033) calls for 0.25 W. If the cable is shorted, RA dissipates about 5 V² / 220 Ω ≈ 114 mW. A typical 0402 is rated about 1/16 W (62.5 mW). |
 | R5–R7 | 100 Ω (GB link series) | **0603** or larger | During bus contention up to about 50 mA can flow briefly, which is more than an 0402 should take. |
-| C9 | 150 µF | Electrolytic or polymer can | Not available as 0402. |
+| C9 | 150 µF | Aluminium electrolytic (radial or SMD can) | Not available as 0402. |
 | C14, C11 | 10 µF, 1 µF on the 5V rail | **0603** or larger (0805 for 10 µF) | Small ceramic capacitors lose a lot of their capacitance under DC voltage (DC-bias derating). This is worst in 0402 at 5 V. |
 | C1–C8, C10, C12, C13 and the rest of the resistors | — | 0402 OK | Low power and low voltage. |
 
