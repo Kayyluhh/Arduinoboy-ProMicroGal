@@ -1,6 +1,6 @@
 # ProMicroGal RP2350 Revision — Bill of Materials (draft)
 
-Status: draft for ordering prototype parts. Quantities are per board.
+Status: draft for ordering prototype parts. Quantities are per board. Design details are in [`RP2350_SPEC.md`](RP2350_SPEC.md).
 Order spares of every small part (passives ×10, SOT-23 ICs ×3–5).
 Stock, price and exact footprint were not checked when this was written. Confirm them at the
 distributor before ordering. Items marked **verify** are from memory and not confirmed.

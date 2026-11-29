@@ -1,0 +1,394 @@
+# ProMicroGal RP2350 Revision — Design Specification
+
+Status: **draft v0.1**, ready for breadboard prototyping. Parts are in [`RP2350_BOM.md`](RP2350_BOM.md);
+reference designators (U1, R3 …) match that file.
+
+How to read this document. Each technical statement is one of:
+- **[DS]** checked against a datasheet, schematic or source file named in §9;
+- **[CODE]** read from this repository's firmware;
+- **[EST]** an estimate or design choice that bring-up has to confirm;
+- **verify**: from memory, not yet checked against a primary source (§8 lists them all).
+
+---
+
+## 1. Goals and scope
+
+### 1.1 Goals
+1. Port Arduinoboy from the ATmega32U4 (Pro Micro) to the RP2350 on a **Waveshare RP2350B-Plus-W**.
+2. Replace DIN MIDI with **3.5 mm TRS MIDI IN and OUT**, each with a **Type A/B switch**.
+3. Add a **USB-C MIDI host port**, so a USB MIDI controller can plug straight in.
+4. Keep **USB-MIDI device** mode, so a computer still sees the box as a MIDI interface.
+5. Replace the six-LED array with **one NeoPixel** plus the onboard LED, and keep **one mode button**.
+6. Optional, in a later phase: **BLE-MIDI** using the onboard radio.
+7. Keep all 7 Arduinoboy modes working: LSDJ Slave, LSDJ Master, LSDJ Keyboard, Nanoloop, mGB,
+   LSDJ MIDI Map and LSDJ MIDI Out [CODE `Mode.ino:47-72`].
+
+### 1.2 Non-goals
+- **Running from the Game Boy's link-port power.** The original Arduinoboy README lists this. This
+  revision needs USB power, because the radio and the USB-host port need far more current than
+  the link port supplies.
+- **DIN jacks**, the six-LED array, and the BOB-12009 level shifter.
+- **More than one MIDI device on the host port at a time.** The TinyUSB MIDI host driver supports
+  one device [DS TinyUSB `README_midi_host.md`].
+
+---
+
+## 2. System overview
+
+```
+             USB-C (device) ─────────────┐
+   computer ◄──────────────────────────► │ RP2350B-Plus-W (U1)            │
+                                         │  core0: Arduinoboy modes, GB link│
+   USB MIDI controller ◄── J3 USB-C ───► │  core1: USB host (PIO-USB)       │
+          (host port)   TPS2553 (U7)     │  radio (RM2): BLE-MIDI (phase 3) │
+                                         └─┬──────┬──────┬──────┬───────────┘
+                                           │UART0 │GPIO  │PIO   │GPIO
+                     J1 TRS MIDI IN ─ H11L1M ┘      │      │      └─ mode button
+                     J2 TRS MIDI OUT ─ LVC1G07 ┘    │      └─ NeoPixel (via AHCT1G125)
+                                     Game Boy link ─ 3× SN74LVC1T45 ┘
+```
+
+---
+
+## 3. Functional requirements
+
+| ID | Requirement |
+|---|---|
+| F1 | All 7 modes behave as on the Pro Micro build, including the timing seen by the Game Boy. |
+| F2 | MIDI is accepted from **TRS IN, USB device (computer) and USB host (controller)**, and later BLE. See §6.5 for how inputs are merged. |
+| F3 | Modes that send MIDI (LSDJ Master, LSDJ MIDI Out) send to **TRS OUT and USB device**. Sending to the host port and BLE is configurable (§6.5). |
+| F4 | The mode button cycles through the modes, and the chosen mode survives power-off (same as now [CODE `Mode.ino:28-40`]). |
+| F5 | The Max/MSP editor (sysex programming mode) still works over USB-MIDI device [CODE `Mode_Programmer.ino`]. |
+| F6 | The NeoPixel shows the current mode and activity (§6.9). |
+| F7 | Plugging or unplugging a USB controller never resets or hangs the device. An over-current on the host port is reported (FAULT) and recovers automatically. |
+| F8 | No 5 V ever reaches an RP2350 pin, whether or not the board is powered (§4.6). |
+
+---
+
+## 4. Hardware
+
+### 4.1 MCU board (U1: Waveshare RP2350B-Plus-W) [DS Waveshare schematic, arduino-pico variant]
+- RP2350B, **A4 stepping** (confirmed by the owner). 16 MB flash, PSRAM footprint left empty.
+- Radio: Raspberry Pi RM2 (CYW43439) on **GPIO36–39** (36 WL_ON, 37 WL_D, 38 WL_CS, 39 WL_CLK). Not on the headers.
+- Onboard LEDs: **LED2 on GPIO23**, and LED1 on the radio's GPIO0 (works only while the radio driver is running).
+- Buttons: BOOT and RESET only. There is no user button.
+- Onboard USB-C has 5.1 kΩ pull-downs on CC (R3/R7), so it works as a **device only**.
+- Other onboard pin use: GPIO46 = VSYS sense, GPIO47 = PSRAM CS.
+- ADC-capable pins are **GPIO40–47**. These are **not 5 V-tolerant**, so the design uses none of them.
+- Header pins 31/32/34 are GP40/41/42. On a standard Pico these are GP26/27/28.
+
+### 4.2 Power
+
+| Rail | Source | Feeds |
+|---|---|---|
+| **+5V** | U1 pin 40 (VBUS, taken **before** U1's MBR230 diode) | H11L1M VCC, MIDI OUT source resistor (R3), shifter VCCB (default), TPS2553 IN, NeoPixel + U9 |
+| **3V3** | U1 pin 36 (3V3 OUT, from the ME6217 regulator) | Shifter VCCA, U3, R2 pull-up, R12 |
+| **Host VBUS** | TPS2553 OUT (U7) | J3 VBUS only |
+
+Power budget, all from the computer's USB port (the board asks the computer for 500 mA:
+`USBD_MAX_POWER_MA=500` in the arduino-pico board definition [DS]):
+
+| Load | Current | Basis |
+|---|---|---|
+| USB host port | 400–500 mA limit | [DS] TPS2553, R11 = 59 kΩ |
+| MIDI OUT loop | ≈5 mA when active | [DS] CA-033 (5 V, 3 × 220 Ω) |
+| H11L1M pull-up | ≈3.3 mA | 3.3 V / 1 kΩ |
+| NeoPixel | up to ≈60 mA at full white | [EST]; firmware caps the brightness |
+| RP2350 + radio + regulator | unknown | **measure in bring-up (T2)** |
+
+**Risk:** if the controller on the host port draws near the limit, the total can go over 500 mA.
+Many computer ports supply more than that, but it isn't guaranteed. Mitigations, in order:
+1. Cap the NeoPixel brightness.
+2. Watch FAULT in firmware.
+3. If needed, change R11 to **66.5 kΩ**, which gives 351–449 mA [DS TPS2553 Table 9-2].
+
+### 4.3 MIDI IN (J1, U2 H11L1M)
+- J1 Type A: **Ring → R1 220 Ω → U2 pin 1 (anode); Tip → U2 pin 2 (cathode).**
+  D1 (1N4148) is reverse-connected across pins 1–2. This is unchanged from the current schematic [DS KiCad].
+- U2 pin 6 VCC = +5V, pin 5 = GND, C1 100 nF across them.
+- U2 pin 4 (open-collector output [DS H11L1M]) → **R2 1 kΩ to 3V3** → GP1 (UART0 RX).
+  Pulling up to 3V3 instead of 5V is the only change, and it is what makes this input 3.3 V-safe.
+- The AVR build's opto power pin (`pinMidiInputPower`) is no longer used.
+
+### 4.4 MIDI OUT (J2, U3 SN74LVC1G07)
+- Uses the 5 V MIDI current loop with 220 Ω resistors on both legs [DS CA-033 Fig. 1].
+- **+5V → R3 220 Ω → J2 Ring** (source, Type A).
+- **J2 Tip → R4 220 Ω → U3 output (Y)** (sink, Type A).
+- U3: VCC = 3V3, input A = GP0 (UART0 TX). UART idle-high → output off → no current → logic 1. TX low → output pulls low → current flows → logic 0, which is correct MIDI polarity.
+- Why an open-drain buffer: the TX pin never connects to the 5 V loop, and CA-033 expects an
+  open-collector/open-drain buffer for short-circuit protection [DS CA-033 p.5].
+- J2 sleeve = GND.
+
+### 4.5 TRS Type A/B switching (SW1, SW2)
+- Each DPDT switch swaps the Tip and Ring connections between the jack and the circuit.
+  Position **A** gives the wiring in §4.3/§4.4. Position **B** (Arturia/Novation-style) swaps them.
+- No GPIO is used. Silkscreen the switch positions "A" and "B".
+
+### 4.6 Game Boy link (GB1, U4–U6 SN74LVC1T45)
+
+Port A of every shifter is on the 3V3/MCU side, with **VCCA = 3V3**. Port B is on the Game Boy
+side, with **VCCB = +5V** (default) or link pin 1, chosen by solder jumper JP1.
+
+| Signal | Shifter | A side | B side | DIR | Extras |
+|---|---|---|---|---|---|
+| SC (clock) | U4 | GP2 | R5 100 Ω → GB1 pin 5 | **GP5**, with R10 10 kΩ pull-down | R8 100 kΩ B-side pull-up to VCCB |
+| SO (data to GB) | U5 | GP3 | R6 100 Ω → GB1 pin 2 | tied to VCCA (A→B) | — |
+| SI (data from GB) | U6 | GP4 | R7 100 Ω ← GB1 pin 3 | tied to GND (B→A) | R9 100 kΩ B-side pull-up to VCCB |
+
+- Keep the **link-socket pin mapping from the current KiCad schematic**: socket pin 2 carries MCU
+  data-out, socket pin 3 carries MCU data-in, pin 5 is clock and pin 6 is GND [DS KiCad]. A standard link
+  cable crosses SO and SI, so check this against the working prototype before laying out the PCB.
+- DIR logic: **high = A→B (MCU drives), low = B→A (GB drives)** (**verify** against the SN74LVC1T45 datasheet).
+  The pull-down makes the power-up state "receive", so the shifter can never fight a Game Boy that is driving the line.
+- The clock changes direction by mode: it is an output in 6 modes and an **input in LSDJ Master Sync**
+  [CODE `Mode_LSDJ_MasterSync.ino:18`]. See §6.4 for the switching sequence.
+- If either supply is at 0 V, both ports of the SN74LVC1T45 go high-impedance [DS TI SCES515N].
+  So a Game Boy that is on cannot back-power an unpowered board through these lines, which meets F8.
+- GB1 pin 1 (Game Boy VCC) goes only to JP1. Pin 4 (SD) is not connected.
+
+### 4.7 USB host port (J3, U7 TPS2553, U8 USBLC6-2SC6)
+- **U7 TPS2553DBVR** [DS SLVS841G]: 1 IN = +5V (C10 100 nF next to it), 2 GND,
+  3 EN = GP10 (**active-high**), 4 FAULT = GP11 (open-drain, R12 10 kΩ to 3V3),
+  5 ILIM = R11 59 kΩ 1% to GND, 6 OUT = host VBUS (C11 1 µF, C9 150 µF).
+- The TPS2553 retries automatically after a fault and blocks reverse current from OUT back to IN [DS].
+- **J3 (breadboard: SparkFun USB-C Vertical Breakout).** Remove its R1/R2 5.1 kΩ CC pull-downs [DS SparkFun schematic]. Then fit:
+  - CC1 → R13 56 kΩ → +5V, and CC2 → R14 56 kΩ → +5V;
+  - D+ → R15 22 Ω → GP6, and D− → R16 22 Ω → GP7;
+  - R17/R18 15 kΩ from D+ and D− to GND (optional, see below);
+  - U8 on D+/D− next to the connector.
+
+  The final PCB uses a board-mount 16-pin USB 2.0 receptacle; see the BOM's Final PCB notes.
+- **D− must be D+ + 1**, which is Pico-PIO-USB's default `PIO_USB_PINOUT_DPDM` [DS Pico-PIO-USB source].
+- About the D+/D− pull-downs: the library already enables the internal pull-downs
+  (`gpio_pull_down()`) [DS]. Fit R17/R18 only if devices fail to enumerate without them.
+- **VBUS is always on** (EN high) once firmware is running. This is common practice but not strictly
+  USB-C compliant, which would require switching VBUS on only after a device is detected. That
+  compliance upgrade is a PCB-revision option (e.g. TI TPS25810), not a breadboard requirement.
+
+### 4.8 NeoPixel and status LED
+- LED1 (WS2812B) runs from +5V. Data path: GP8 → U9 SN74AHCT1G125 (VCC = +5V, OE tied low) → R19 330 Ω → LED DIN.
+  C12/C13 100 nF decouple the LED and U9.
+- The onboard LED2 on GPIO23 serves as the "status" LED.
+
+### 4.9 Mode button
+- SW3 from GP9 to GND, using the internal pull-up, the same as now [CODE `Arduinoboy.ino:437`].
+
+### 4.10 GPIO map (final)
+
+| GPIO | Function | Direction | Notes |
+|---|---|---|---|
+| GP0 | UART0 TX → U3 | out | arduino-pico `Serial1` default TX [DS variant] |
+| GP1 | UART0 RX ← U2 | in | `Serial1` default RX |
+| GP2 | GB SC → U4 A | in/out | must be next to GP3/GP4 (masked write) |
+| GP3 | GB SO → U5 A | out | |
+| GP4 | GB SI ← U6 A | in | |
+| GP5 | U4 DIR | out | R10 pull-down |
+| GP6 | USB host D+ | PIO | |
+| GP7 | USB host D− | PIO | = D+ + 1 |
+| GP8 | NeoPixel data → U9 | out (PIO) | |
+| GP9 | Mode button | in, pull-up | |
+| GP10 | TPS2553 EN | out | drive low at boot, high once ready |
+| GP11 | TPS2553 FAULT | in, pull-up | active-low |
+| GP23 | LED2 (onboard) | out | status |
+| GP36–39 | radio | — | reserved |
+| GP46, GP47 | VSYS sense, PSRAM CS | — | reserved |
+
+Free for later use: GP12–GP22 on the headers, and GP24–35 and GP43–45 on the bottom pads (GP43–45 are ADC pins).
+
+### 4.11 Pinouts of the small ICs (for breadboard wiring)
+
+| Part | Pin 1 | 2 | 3 | 4 | 5 | 6 | Status |
+|---|---|---|---|---|---|---|---|
+| TPS2553 (DBV) | IN | GND | EN | FAULT | ILIM | OUT | [DS] |
+| SN74LVC1T45 (DBV) | VCCA | GND | A | B | DIR | VCCB | **verify** |
+| SN74LVC1G07 (DBV) | NC | A | GND | Y | VCC | — | **verify** |
+| SN74AHCT1G125 (DBV) | /OE | A | GND | Y | VCC | — | **verify** |
+| USBLC6-2SC6 | I/O1 | GND | I/O2 | I/O2 | VBUS | I/O1 | **verify** |
+| H11L1M (DIP-6) | anode | cathode | NC | Vo | GND | VCC | [DS KiCad symbol] |
+
+5-pin parts on the SOT-23-6 breakout: chip pin 5 lands on **header 6**, and header 5 is not connected (see BOM).
+
+---
+
+## 5. Electrical rules
+1. Nothing above 3.3 V connects to an RP2350 pin, including through pull-ups. Every 5 V interface goes through U2, U3, U4–U6, U8 or U9.
+2. A4-stepping 5 V tolerance is a **safety margin only**; the design does not rely on it. Raspberry
+   Pi also states that 5 V must not be applied while IOVDD is off (per its A4 announcement, as reported in secondary sources).
+3. No ADC pins (GPIO40–47) are used for anything that touches the Game Boy or MIDI.
+
+---
+
+## 6. Firmware
+
+### 6.1 Toolchain
+- **arduino-pico** core (earlephilhower). The board ID is `waveshare_rp2350b_plus_w`, and the core defines `ARDUINO_ARCH_RP2040` and
+  `ARDUINO_WAVESHARE_RP2350B_PLUS_W` [DS board JSON].
+- PlatformIO environment, to add to `platformio.ini` (exact syntax to confirm at first build):
+  ```ini
+  [env:rp2350b_plus_w]
+  platform = https://github.com/maxgerhardt/platform-raspberrypi.git
+  board = waveshare_rp2350b_plus_w
+  board_build.core = earlephilhower
+  framework = arduino
+  board_build.f_cpu = 144000000L      ; must be a multiple of 12 MHz for PIO-USB
+  build_flags =
+      -DUSE_TINYUSB                    ; Adafruit TinyUSB: device MIDI + host
+      ; -DPIO_FRAMEWORK_ARDUINO_ENABLE_BLUETOOTH   ; phase 3 (BLE-MIDI)
+  ```
+- **The clock setting is required.** The board defaults to 150 MHz [DS JSON], which is not a multiple of 12 MHz.
+  PIO-USB needs one [DS Pico-PIO-USB `usb_tx.pio.h`; Adafruit `usbh_helper.h` checks `cpu_hz % 12000000`].
+  If anything misbehaves at 144 MHz, use 120 MHz instead.
+
+### 6.2 Core and PIO allocation
+- **core0:** `setup()`/`loop()`, which runs the Arduinoboy modes, the Game Boy bit-banging, UART MIDI and USB device.
+- **core1:** `setup1()`/`loop1()`, which runs `USBHost.begin(1)` and `USBHost.task()`. This is Adafruit's pattern, so the PIO-USB bit-banging happens on core1 [DS Adafruit TinyUSB `serial_host_bridge.ino`].
+- PIO blocks (the RP2350 has 3):
+
+  | Block | User | Notes |
+  |---|---|---|
+  | one full block | PIO-USB | 1 PIO, 3 state machines, all 32 instructions [DS Pico-PIO-USB README] |
+  | one | CYW43 radio | only when Bluetooth is enabled |
+  | one | NeoPixel | |
+
+  Set PIO-USB's block **explicitly** (`pio_tx_num`/`pio_rx_num` in `pio_usb_configuration_t`). Don't rely on the defaults:
+  Adafruit's example already moves PIO-USB away from the radio's PIO on the Pico W [DS `usbh_helper.h`], but that code
+  path only runs for `ARDUINO_RASPBERRY_PI_PICO_W`, not this board. Which block the radio driver claims is a bring-up check (T6).
+
+### 6.3 New board block in `Arduinoboy.ino`
+Add an `#elif defined(ARDUINO_ARCH_RP2040)` branch next to the existing per-board blocks [CODE `Arduinoboy.ino:155-250`]:
+- Pins: `pinGBClock=2`, `pinGBSerialOut=3`, `pinGBSerialIn=4`, `pinGBClockDir=5`, `pinButtonMode=9`, `pinStatusLed=23`.
+- `HardwareSerial *serial = &Serial1;` (GP0/GP1), at 31250 baud.
+- Define `USE_RP2350` to select the RP2350 USB MIDI code path. This replaces the `USE_LEONARDO`/`MIDIUSB` code.
+- Replace `pinLeds[]` with a "virtual LED" layer (§6.9).
+
+### 6.4 Game Boy link timing (`GB_SET`)
+- Implement `GB_SET(cl,out,in)` as **one masked write** of GP2–GP4 (`gpio_put_masked`), so clock and data change together, as on AVR [CODE `Arduinoboy.ino:183`].
+- **Minimum pulse widths.** At 144 MHz, back-to-back `GB_SET(0…)`, `GB_SET(1…)` would make a clock-low pulse of only nanoseconds. The existing
+  `F_CPU > 24 MHz` workaround only adds time *after* the rising edge [CODE `Mode_MidiGb.ino:114-117`]. So enforce:
+  - **clock low ≥ 1 µs and clock high ≥ 1 µs** [EST]. This is a starting point, already slower than the AVR's ≈0.2 µs low
+    pulse, and it can be tuned on hardware.
+  - Keep each mode's existing delays (e.g. Keyboard's 50 µs, `GB_MIDI_DELAY` 500 µs) [CODE].
+- **Clock-direction switching** (U4 DIR = GP5):
+  - Entering LSDJ Master Sync: (1) set GP2 to input with pull-up; (2) set GP5 low.
+  - Leaving it: (1) set GP2 to output, driving **high**, which is the idle level, while the line is idle; (2) set GP5 high.
+
+  With this order, the only time both sides drive the line is when they drive the same level, so no current flows.
+  R5 limits current if the order is ever wrong.
+- Keep the timing-critical bit-banging free of USB and radio interrupts. USB host runs on core1; the radio's
+  interrupt cost on core0 is a bring-up check (T7).
+
+### 6.5 MIDI routing
+- **Inputs:** TRS (UART), USB device, USB host and (later) BLE are merged into **one byte stream** that the modes read
+  where they now read `serial->read()`. Each source keeps its own running-status and sysex parser, so messages from different sources never interleave mid-message.
+- **Clock source selection:** MIDI clock and start/stop are taken only from the **first source that sends clock**.
+  It stays the clock source until it has sent no clock for 500 ms [EST]. This prevents doubled clock when two sources both send it.
+- **Outputs:** messages generated by a mode go to TRS OUT and USB device. A settings flag (new EEPROM byte, see §6.8) can add the host port and BLE.
+- **Thru:** the README's "MIDI Out doubles as a MIDI Thru" behaviour stays TRS-only, as now.
+
+### 6.6 USB MIDI device (to the computer)
+- Use Adafruit TinyUSB `Adafruit_USBD_MIDI` (required because host mode needs `USE_TINYUSB`). It replaces the AVR `MIDIUSB` code and the
+  Leonardo endpoint workaround [CODE `UsbMidi.ino:10-62`].
+- Sends must never block. Skip sending when the device isn't mounted, and drop the message when there's no buffer room. This keeps the
+  non-blocking behaviour of the current AVR patch.
+
+### 6.7 USB MIDI host (controller port)
+- `USBHost.configure_pio_usb(1, &cfg)` with `cfg.pin_dp = 6` and an explicit PIO block (§6.2), then `USBHost.begin(1)` on core1 [DS Adafruit API].
+- Use TinyUSB's built-in MIDI host driver (`CFG_TUH_MIDI`, enabled in Adafruit's RP2040/RP2350 config [DS]). It supports one device,
+  one IN and one OUT endpoint, and 16 virtual cables [DS `README_midi_host.md`].
+- Pass received MIDI to core0 through a **lock-free queue**, not by calling mode code from core1.
+- Raise GP10 (EN) only after the host stack is running. If GP11 (FAULT) goes low, flash the NeoPixel red and keep running.
+
+### 6.8 Settings storage
+- arduino-pico emulates EEPROM in flash. Call `EEPROM.begin(256)` before first use, and call **`EEPROM.commit()` after writes**,
+  because nothing is saved until then [DS arduino-pico `eeprom.rst`]. Add `commit()` to:
+  - `setMode()` [CODE `Mode.ino:34`];
+  - `initMemory()` and `saveMemory()` [CODE `Memory_Functions.ino`].
+- Flash wears out faster than real EEPROM [DS]. One commit per button press or editor save is fine.
+- New settings bytes (output routing flags, NeoPixel brightness) go after `MEM_MIDIOUT_BYTE_DELAY+1`, and `MEM_MAX` increases [CODE `Arduinoboy.ino:78`].
+  Bump `MEM_VERSION_*` so older saved settings are re-initialised.
+
+### 6.9 LEDs
+- Swap the 6 physical LEDs for a **virtual-LED layer**. Every existing `digitalWrite(pinLeds[i], x)` [CODE `Led_Functions.ino`, `Mode.ino`]
+  sets bit *i*, and a renderer updates the NeoPixel from that state at most every 10 ms [EST].
+  The renderer is **never called inside the Game Boy bit-bang loops**.
+- Mode colours (proposal):
+
+  | Mode | # | Colour |
+  |---|---|---|
+  | LSDJ Slave Sync | 0 | red |
+  | LSDJ Master Sync | 1 | orange |
+  | LSDJ Keyboard | 2 | yellow |
+  | Nanoloop | 3 | green |
+  | mGB | 4 | cyan |
+  | LSDJ MIDI Map | 5 | blue |
+  | LSDJ MIDI Out | 6 | magenta |
+
+- Activity (the old LED blinks for sync and notes): a short brightness pulse of the mode colour.
+- The status LED (old `pinStatusLed`) maps to onboard LED2 on GP23.
+- Host-port FAULT: red flash pattern.
+- Keep `startupSequence()` and `showSelectedMode()` as they are, rendered through the virtual layer.
+- Brightness is capped by default (e.g. 25 %) [EST], for the power budget.
+
+### 6.10 BLE-MIDI (phase 3, optional)
+- Enable with `-DPIO_FRAMEWORK_ARDUINO_ENABLE_BLUETOOTH` [DS arduino-pico `platformio.rst`]. Implement a GATT server with the
+  arduino-pico `BLEServer` API [DS `ble.rst`], using the standard BLE-MIDI service/characteristic UUIDs (**verify** against the BLE-MIDI spec).
+- No ready-made BLE-MIDI library for arduino-pico was found. The closest reference is rppicomidi's Pico-SDK demo.
+- Expect timing jitter on the order of the BLE connection interval (7.5–15 ms or longer, chosen by the host). Recommend BLE for notes and mGB,
+  **not as the clock source for LSDJ/Nanoloop sync**. The clock-source rule in §6.5 still applies.
+- Licensing: BTstack's licence needs checking before any commercial use.
+
+---
+
+## 7. Bring-up and test plan
+
+Work in this order. Each step must pass before the next one starts.
+
+| # | Test | Pass criteria |
+|---|---|---|
+| T1 | U1 alone: blink GP23, NeoPixel colour cycle, button read | Correct pins; NeoPixel works through U9 |
+| T2 | Power: measure current at idle, with NeoPixel, with radio on | Record the values; fill in the §4.2 budget |
+| T3 | MIDI IN: TRS from a known source, both A/B positions | UART reads correct bytes; RX pin never above 3.3 V (scope) |
+| T4 | MIDI OUT: loop back into T3's input, and into a commercial device | Correct bytes; works in both A/B positions |
+| T5 | GB link, no Game Boy: scope GP2–GP4 and the B side | B side swings 0–5 V; clock low/high ≥ 1 µs; DIR switching sequence as in §6.4 |
+| T6 | USB host: 144 MHz clock, controller enumerates, notes arrive; check PIO block assignment | Notes arrive; FAULT works (short VBUS through a load) and recovers |
+| T7 | Each mode against a real Game Boy (DMG and GBC; GBA if available) | Same behaviour as the Pro Micro build; mGB has no dropped notes; LSDJ sync is stable |
+| T8 | Merge: TRS + USB device + USB host at once, two clock sources | No corrupted messages; clock taken from one source only |
+| T9 | Editor: Max patch connects over USB, settings survive a power cycle | Settings persist |
+| T10 | (phase 3) BLE-MIDI from phone/computer | Notes arrive; measure jitter |
+| T11 | Hot-plug: controller in and out 20×; Game Boy plugged into an unpowered board | No resets or hangs; no damage |
+
+---
+
+## 8. Open items
+
+| Item | Owner / how to close |
+|---|---|
+| SN74LVC1T45 pinout and DIR polarity (§4.6, §4.11) | Upload the datasheet |
+| SN74LVC1G07, SN74AHCT1G125, USBLC6-2SC6 pinouts | Datasheets, or check at T1/T4/T6 |
+| RP2350 datasheet: pad table, 5 V-tolerance conditions, default pulls | Upload the GPIO/pad section |
+| Link-socket SO/SI mapping vs cable crossing (§4.6) | Check against the working prototype |
+| Game Boy input-high threshold at 3.3 V vs 5 V drive | No primary source known; test at T7, using VCCB from link pin 1 |
+| Which PIO block the radio driver claims (§6.2) | Check at T6 |
+| Current draw of the board and radio (§4.2) | T2 |
+| BLE-MIDI UUIDs and BTstack licence | Phase 3 |
+| Exact switch / jack / USB-C receptacle parts | Once bought (BOM verify items) |
+| Enclosure. The old schematic notes a 1590B (106.95 × 52 mm) | Decide before PCB layout |
+
+---
+
+## 9. References
+Documents supplied by the project owner, or read directly from source:
+- Waveshare RP2350B-Plus-W schematic and wiki page.
+- VCC-GND YD-RP2040 2022-V1.1 schematic (the earlier candidate board).
+- TI TPS2552/TPS2553 datasheet, SLVS841G.
+- MIDI Manufacturers Association CA-033, *MIDI 1.0 Electrical Specification Update* (2014).
+- SparkFun USB C Vertical Breakout schematic, v01.
+- Pico-PIO-USB, github.com/sekigon-gonnoc/Pico-PIO-USB (`README.md`, `src/pio_usb_configuration.h`, `src/pio_usb.c`, `src/usb_tx.pio.h`).
+- arduino-pico, github.com/earlephilhower/arduino-pico: `variants/waveshare_rp2350b_plus_w/pins_arduino.h`, `tools/json/waveshare_rp2350b_plus_w.json`, `docs/eeprom.rst`, `docs/usb.rst`, `docs/ble.rst`, `docs/platformio.rst`.
+- Adafruit_TinyUSB_Arduino: `src/class/midi/README_midi_host.md`, `src/arduino/ports/rp2040/tusb_config_rp2040.h`, `examples/DualRole/CDC/serial_host_bridge/`.
+- This repository: `ProMicroGal_KiCad/Arduinoboy.pdf` and the `Arduinoboy/` firmware.
+
+Secondary sources (not primary documents):
+- Raspberry Pi's RP2350 A4 announcement (5 V tolerance, E9 fix), as reported by Hackaday and Hackster.
+- TI SN74LVC1T45 datasheet SCES515N excerpts, as returned by web search.
+- TI E2E / SCEA147 on TXS/TXB oscillation (why those shifters weren't chosen).
