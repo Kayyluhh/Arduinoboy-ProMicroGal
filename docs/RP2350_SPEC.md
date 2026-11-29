@@ -203,6 +203,8 @@ side, with **VCCB = +5V** (default) or link pin 1, chosen by solder jumper JP1.
 | GP36–39 | radio | — | reserved |
 | GP46, GP47 | VSYS sense, PSRAM CS | — | reserved |
 
+**Changing pins / other boards:** every pin above is an `RP_PIN_*` define at the top of `Arduinoboy/Board_RP2350.h`, wrapped in `#ifndef`. Override any of them from a PlatformIO env (`-DRP_PIN_NEOPIXEL=16`); `platformio.ini` has a commented example env. `RP_MIDI_SERIAL` picks the UART (`Serial1`/`Serial2`), and its TX/RX pins are applied with `setTX`/`setRX`. USB host D− is always D+ + 1. A compile-time check fails the build if two functions share a GPIO.
+
 Free for later use: GP12–GP22 on the headers, and GP24–35 and GP43–45 on the bottom pads (GP43–45 are ADC pins).
 
 ### 4.11 Pinouts of the small ICs (for breadboard wiring)

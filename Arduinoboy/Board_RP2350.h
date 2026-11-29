@@ -30,18 +30,69 @@
 #define USE_USB 1          // MIDI UART at 31250 baud, no opto power pin
 
 // ---- GPIO map (spec 4.10) -------------------------------------------------
-#define RP_PIN_MIDI_TX      0   // UART0 TX -> SN74LVC1G07 (MIDI OUT)
-#define RP_PIN_MIDI_RX      1   // UART0 RX <- H11L1M (MIDI IN)
+// Defaults are for the Waveshare RP2350B-Plus-W build. Every pin can be
+// overridden from platformio.ini (build_flags = -DRP_PIN_NEOPIXEL=16 ...), so
+// another board is a new [env] rather than a code change. Constraints:
+//  - USB host: D- is always D+ + 1 (Pico-PIO-USB's default pin order).
+//  - MIDI TX/RX must be a valid TX/RX pair for RP_MIDI_SERIAL (Serial1 = UART0,
+//    Serial2 = UART1; see the RP2350 datasheet GPIO function table).
+//  - Keep the Game Boy and MIDI lines off ADC-capable pins (spec section 5, rule 3).
+//  - The compile-time check below stops two functions sharing one GPIO.
+#ifndef RP_PIN_MIDI_TX
+#define RP_PIN_MIDI_TX      0   // UART TX -> SN74LVC1G07 (MIDI OUT)
+#endif
+#ifndef RP_PIN_MIDI_RX
+#define RP_PIN_MIDI_RX      1   // UART RX <- H11L1M (MIDI IN)
+#endif
+#ifndef RP_MIDI_SERIAL
+#define RP_MIDI_SERIAL      Serial1
+#endif
+#ifndef RP_PIN_GB_CLOCK
 #define RP_PIN_GB_CLOCK     2   // SN74LVC1T45 U4 A side
+#endif
+#ifndef RP_PIN_GB_OUT
 #define RP_PIN_GB_OUT       3   // SN74LVC1T45 U5 A side (data to Game Boy)
+#endif
+#ifndef RP_PIN_GB_IN
 #define RP_PIN_GB_IN        4   // SN74LVC1T45 U6 A side (data from Game Boy)
+#endif
+#ifndef RP_PIN_GB_CLK_DIR
 #define RP_PIN_GB_CLK_DIR   5   // U4 DIR: HIGH = MCU drives clock, LOW = GB drives
-#define RP_PIN_USB_HOST_DP  6   // USB host D+ (PIO-USB); D- is GPIO 7 (D+ + 1)
+#endif
+#ifndef RP_PIN_USB_HOST_DP
+#define RP_PIN_USB_HOST_DP  6   // USB host D+ (PIO-USB)
+#endif
+#define RP_PIN_USB_HOST_DM  (RP_PIN_USB_HOST_DP + 1)   // fixed by the pin order, not configurable
+#ifndef RP_PIN_NEOPIXEL
 #define RP_PIN_NEOPIXEL     8   // -> SN74AHCT1G125 -> WS2812B
+#endif
+#ifndef RP_PIN_BUTTON
 #define RP_PIN_BUTTON       9   // mode button to GND
+#endif
+#ifndef RP_PIN_HOST_EN
 #define RP_PIN_HOST_EN     10   // TPS2553/AP22653 EN (active high)
+#endif
+#ifndef RP_PIN_HOST_FAULT
 #define RP_PIN_HOST_FAULT  11   // TPS2553/AP22653 FAULT (active low)
-#define RP_PIN_STATUS_LED  23   // onboard LED2
+#endif
+#ifndef RP_PIN_STATUS_LED
+#define RP_PIN_STATUS_LED  23   // onboard LED2 on the RP2350B-Plus-W
+#endif
+
+// No two functions may share a GPIO.
+namespace rp_pin_check {
+  constexpr int pins[] = {
+    RP_PIN_MIDI_TX, RP_PIN_MIDI_RX, RP_PIN_GB_CLOCK, RP_PIN_GB_OUT, RP_PIN_GB_IN,
+    RP_PIN_GB_CLK_DIR, RP_PIN_USB_HOST_DP, RP_PIN_USB_HOST_DM, RP_PIN_NEOPIXEL,
+    RP_PIN_BUTTON, RP_PIN_HOST_EN, RP_PIN_HOST_FAULT, RP_PIN_STATUS_LED };
+  constexpr int count = sizeof(pins) / sizeof(pins[0]);
+  constexpr bool allDistinct(int i = 0, int j = 1) {
+    return i >= count - 1 ? true
+         : j >= count     ? allDistinct(i + 1, i + 2)
+         : (pins[i] != pins[j] && allDistinct(i, j + 1));
+  }
+  static_assert(allDistinct(), "Board_RP2350.h: two functions are assigned the same GPIO (USB host D- is D+ + 1)");
+}
 
 // Virtual pin numbers for the six original LEDs (never real GPIOs).
 #define RP_VLED_BASE      200

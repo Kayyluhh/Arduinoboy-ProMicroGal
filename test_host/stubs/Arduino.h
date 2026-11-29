@@ -43,6 +43,8 @@ class FakeUart {
 public:
   std::deque<uint8_t> rx;
   std::vector<uint8_t> tx;
+  bool setTX(int) { return true; }
+  bool setRX(int) { return true; }
   void begin(unsigned long) {}
   void begin(unsigned long, uint16_t) {}
   void end() {}
