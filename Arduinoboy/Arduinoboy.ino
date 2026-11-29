@@ -199,6 +199,26 @@ HardwareSerial *serial = &Serial1;
 
 
 /***************************************************************************
+* Raspberry Pi RP2350 (Waveshare RP2350B-Plus-W), arduino-pico core
+* Pins and hooks are in Board_RP2350.h; design notes in docs/RP2350_SPEC.md.
+***************************************************************************/
+#elif defined (ARDUINO_ARCH_RP2040)
+#include "Board_RP2350.h"
+
+int pinGBClock     = RP_PIN_GB_CLOCK;    // clock to/from gameboy (via SN74LVC1T45)
+int pinGBSerialOut = RP_PIN_GB_OUT;      // serial data to gameboy
+int pinGBSerialIn  = RP_PIN_GB_IN;       // serial data from gameboy
+int pinMidiInputPower = -1;              // not used: H11L1M is always powered
+int pinStatusLed = RP_PIN_STATUS_LED;    // onboard LED2
+int pinLeds[] = {RP_VLED_BASE, RP_VLED_BASE+1, RP_VLED_BASE+2,
+                 RP_VLED_BASE+3, RP_VLED_BASE+4, RP_VLED_BASE+5}; // rendered on the NeoPixel
+int pinButtonMode = RP_PIN_BUTTON;       //toggle button for selecting the mode
+
+HardwareSerial *serial = &Serial1;
+
+
+
+/***************************************************************************
 * Arduino Due (ATmSAM3X8E)
 ***************************************************************************/
 #elif defined (__SAM3X8E__)
@@ -260,6 +280,11 @@ HardwareSerial *serial = &Serial;
 #endif
 
 int eepromMemoryByte = 0; //Location of where to store settings from mem
+
+// Boards with emulated EEPROM (RP2350) only save after a commit; elsewhere this does nothing.
+#ifndef EEPROM_COMMIT
+#define EEPROM_COMMIT()
+#endif
 
 /***************************************************************************
 * Sysex Settings & vars
@@ -425,6 +450,10 @@ uint8_t mapQueueWaitUsb = 5; //5ms - Needs to be longer because message packet i
 #define GB_MIDI_DELAY 500 //Microseconds to delay the sending of a byte to gb
 
 void setup() {
+#ifdef USE_RP2350
+  boardInit();          // clock-direction pin, host power off, NeoPixel
+  EEPROM.begin(256);    // emulated EEPROM must be opened before first use
+#endif
 /*
   Init Memory
 */

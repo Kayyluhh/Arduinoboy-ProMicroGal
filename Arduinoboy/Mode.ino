@@ -26,12 +26,15 @@
 
 void setMode()
 {
+#ifdef USE_RP2350
+  boardLedsService();             // let the NeoPixel catch up with the LED state
+#endif
   buttonDepressed = !digitalRead(pinButtonMode);
   if(!memory[MEM_FORCE_MODE] && buttonDepressed) { //if the button is pressed
     memory[MEM_MODE]++;                           //increment the mode number
     if(memory[MEM_MODE] > (NUMBER_OF_MODES - 1)) memory[MEM_MODE]=0;  //if the mode is greater then 4 it will wrap back to 0
     #ifndef USE_DUE
-    if(!memory[MEM_FORCE_MODE]) EEPROM.write(MEM_MODE, memory[MEM_MODE]); //write mode to eeprom if we arnt forcing a mode in the config
+    if(!memory[MEM_FORCE_MODE]) { EEPROM.write(MEM_MODE, memory[MEM_MODE]); EEPROM_COMMIT(); } //write mode to eeprom if we arnt forcing a mode in the config
     #endif
     showSelectedMode();            //set the LEDS
     switchMode();

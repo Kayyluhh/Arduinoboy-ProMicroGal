@@ -21,6 +21,7 @@ void initMemory(boolean reinit)
       for(int m=(MEM_MAX-1);m>=0;m--){
         EEPROM.write(m,defaultMemoryMap[m]);
       }
+      EEPROM_COMMIT();
     }
     #endif
     loadMemory();
@@ -56,6 +57,7 @@ void saveMemory()
   for(int m=(MEM_MAX-1);m>=0;m--){
     EEPROM.write(m,memory[m]);
   }
+  EEPROM_COMMIT();
   changeTasks();
   #endif
 }

@@ -355,6 +355,22 @@ Add an `#elif defined(ARDUINO_ARCH_RP2040)` branch next to the existing per-boar
 
 ---
 
+## 6A. Implementation phases (firmware)
+
+| Phase | Scope | Status |
+|---|---|---|
+| 0 | RP2350 board block, PlatformIO env, `GB_SET` masked write with minimum pulse width, clock-direction handling through `pinMode()`, NeoPixel virtual LEDs, EEPROM begin/commit. Feature parity with the Pro Micro build over TRS MIDI. | **Done (compiles)**; untested on hardware |
+| 1 | Hardware bring-up T1–T5 and T7 with phase-0 firmware; tune `GB_MIN_PULSE_US` | Waiting on parts |
+| 2 | USB-MIDI device via Adafruit TinyUSB; MIDI merge stream behind `serial` (modes read one merged stream); clock-source rule | Not started |
+| 3 | USB host on core1 (PIO-USB on an explicit PIO block, TinyUSB MIDI host), EN/FAULT handling, T6/T8 | Not started |
+| 4 | BLE-MIDI (optional), T10 | Not started |
+| 5 | PCB | After phase 3 |
+
+Build notes:
+- `pio run -e rp2350b_plus_w`. Phase 0: RAM 72.7 kB (13.9 %), flash 313 kB.
+- The NeoPixel library is pulled from GitHub at a pinned tag, so builds don't depend on the PlatformIO registry.
+- The "'GB_SET' redefined" warnings printed while PlatformIO is "Converting Arduinoboy.ino" come from its prototype scan, which ignores `#if`. The real compile has none, and this happens for every board.
+
 ## 7. Bring-up and test plan
 
 Work in this order. Each step must pass before the next one starts.

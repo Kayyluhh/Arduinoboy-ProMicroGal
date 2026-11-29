@@ -122,6 +122,7 @@ void setMode(byte mode)
   memory[MEM_MODE] = mode;
   #ifndef USE_DUE
   EEPROM.write(MEM_MODE, memory[MEM_MODE]);
+  EEPROM_COMMIT();
   #endif
   showSelectedMode();
   switchMode();
