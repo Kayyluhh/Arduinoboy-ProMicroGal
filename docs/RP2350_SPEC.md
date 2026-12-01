@@ -273,8 +273,10 @@ firmware needs no Bluetooth stack. Bring-up order: get the Zero working **withou
 
 **Considered and deferred: Waveshare RP2350-USB-C** (second USB-C wired to PIO-USB on GP12/GP13) [DS Waveshare RP2350-USB-C
 schematic and product page]. It would remove J3, U7, U8, C9–C11 and R11–R18, but as drawn its second port is a device: R13 1.5 kΩ D+
-pull-up and R18/R19 5.1 kΩ CC pull-downs are fitted, and the CC pull-ups R20/R21 are not. Host use needs R13, R18 and R19 removed and
-R20/R21 fitted with Rp (56–68 kΩ). That port's **VBUS is wired straight to VSYS** (the main USB-C VBUS): no current limit, no FAULT, and
+pull-up and R18/R19 5.1 kΩ CC pull-downs are fitted, and the CC pull-ups R20/R21 are not. The CC part is confirmed on the board by the
+owner: the "0" pads carry the 5.1 kΩ parts and the "1" pads are empty. Host use: move CC to the "1" pads (remove R18/R19, fit R20/R21
+with Rp, 56–68 kΩ), and remove R13 if it is fitted (it is drawn fitted; Pico-PIO-USB's device mode needs it [DS repo
+`examples/C/01_USB/README.md`], and Waveshare ships a device firmware for this board). That port's **VBUS is wired straight to VSYS** (the main USB-C VBUS): no current limit, no FAULT, and
 no way to add U7 without cutting copper (no layout files are published). Revisit after the Zero passes T6 and T11. Its flash is a
 W25Q16JV (2 MB) [DS].
 
