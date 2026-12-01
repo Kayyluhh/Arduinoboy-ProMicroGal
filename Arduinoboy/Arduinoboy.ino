@@ -199,7 +199,8 @@ HardwareSerial *serial = &Serial1;
 
 
 /***************************************************************************
-* Raspberry Pi RP2350 (Waveshare RP2350B-Plus-W), arduino-pico core
+* Raspberry Pi RP2350 (Waveshare RP2350B-Plus-W or RP2350-Zero, chosen with
+* the RP_HW build flag), arduino-pico core
 * Pins and hooks are in Board_RP2350.h; design notes in docs/RP2350_SPEC.md.
 ***************************************************************************/
 #elif defined (ARDUINO_ARCH_RP2040)
@@ -209,7 +210,7 @@ int pinGBClock     = RP_PIN_GB_CLOCK;    // clock to/from gameboy (via SN74LVC1T
 int pinGBSerialOut = RP_PIN_GB_OUT;      // serial data to gameboy
 int pinGBSerialIn  = RP_PIN_GB_IN;       // serial data from gameboy
 int pinMidiInputPower = -1;              // not used: H11L1M is always powered
-int pinStatusLed = RP_PIN_STATUS_LED;    // onboard LED2
+int pinStatusLed = RP_PIN_STATUS_LED;    // Plus-W: onboard LED2; Zero: -1 (none)
 int pinLeds[] = {RP_VLED_BASE, RP_VLED_BASE+1, RP_VLED_BASE+2,
                  RP_VLED_BASE+3, RP_VLED_BASE+4, RP_VLED_BASE+5}; // rendered on the NeoPixel
 int pinButtonMode = RP_PIN_BUTTON;       //toggle button for selecting the mode

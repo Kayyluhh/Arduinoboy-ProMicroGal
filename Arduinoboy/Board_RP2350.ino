@@ -87,7 +87,7 @@ void boardInit()
 
 void boardPinMode(int pin, int mode)
 {
-  if (pin >= RP_VLED_BASE) return;                 // virtual LED: nothing to configure
+  if (pin < 0 || pin >= RP_VLED_BASE) return;      // not fitted, or virtual LED: nothing to configure
 
   if (pin == RP_PIN_GB_CLOCK) {
     if (mode == OUTPUT) {
@@ -116,6 +116,7 @@ void boardDigitalWrite(int pin, int value)
     rpRender(false);
     return;
   }
+  if (pin < 0) return;                             // not fitted (e.g. no status LED on the Zero)
   REAL_DIGITAL_WRITE(pin, (PinStatus)value);
 }
 

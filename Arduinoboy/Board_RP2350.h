@@ -1,5 +1,5 @@
 /***************************************************************************
- * RP2350 board support (Waveshare RP2350B-Plus-W)
+ * RP2350 board support (Waveshare RP2350B-Plus-W, Waveshare RP2350-Zero)
  *
  * Included from the board-selection block in Arduinoboy.ino when building
  * with the arduino-pico core. Pin assignments and the reasons behind them
@@ -29,15 +29,68 @@
 #define USE_RP2350 1
 #define USE_USB 1          // MIDI UART at 31250 baud, no opto power pin
 
-// ---- GPIO map (spec 4.10) -------------------------------------------------
-// Defaults are for the Waveshare RP2350B-Plus-W build. Every pin can be
-// overridden from platformio.ini (build_flags = -DRP_PIN_NEOPIXEL=16 ...), so
-// another board is a new [env] rather than a code change. Constraints:
+// ---- Hardware profile (spec 4.12) -------------------------------------------
+// One build flag picks the board's pin defaults, so every supported board can
+// live on one branch: -DRP_HW=RP_HW_ZERO in that board's [env].
+//   RP_HW_PLUS_W  Waveshare RP2350B-Plus-W (prototype #1). Default.
+//   RP_HW_ZERO    Waveshare RP2350-Zero. No radio and no plain status LED.
+#define RP_HW_PLUS_W  1
+#define RP_HW_ZERO    2
+#ifndef RP_HW
+#define RP_HW RP_HW_PLUS_W
+#endif
+
+#if RP_HW == RP_HW_PLUS_W
+  #define RP_HW_NAME "RP2350B-Plus-W"
+  #if defined(ARDUINO_WAVESHARE_RP2350_ZERO)
+    #error "RP_HW is RP_HW_PLUS_W but the board is waveshare_rp2350_zero: add -DRP_HW=RP_HW_ZERO to the env"
+  #endif
+#elif RP_HW == RP_HW_ZERO
+  #define RP_HW_NAME "RP2350-Zero"
+  #if defined(ARDUINO_WAVESHARE_RP2350B_PLUS_W)
+    #error "RP_HW is RP_HW_ZERO but the board is waveshare_rp2350b_plus_w"
+  #endif
+  #if defined(ENABLE_BLE)
+    #error "The RP2350-Zero has no radio. Bluetooth on this build will come from a CME WIDI Core on a UART (spec 4.12)."
+  #endif
+#else
+  #error "Unknown RP_HW: use RP_HW_PLUS_W or RP_HW_ZERO"
+#endif
+
+// ---- GPIO map (spec 4.10, 4.12) ---------------------------------------------
+// Defaults come from the hardware profile above. Every pin can still be
+// overridden from platformio.ini (build_flags = -DRP_PIN_NEOPIXEL=16 ...).
+// Constraints:
 //  - USB host: D- is always D+ + 1 (Pico-PIO-USB's default pin order).
 //  - MIDI TX/RX must be a valid TX/RX pair for RP_MIDI_SERIAL (Serial1 = UART0,
 //    Serial2 = UART1; see the RP2350 datasheet GPIO function table).
 //  - Keep the Game Boy and MIDI lines off ADC-capable pins (spec section 5, rule 3).
+//  - -1 means "not fitted" (only RP_PIN_STATUS_LED supports that).
 //  - The compile-time check below stops two functions sharing one GPIO.
+// Pins that differ between the profiles:
+#if RP_HW == RP_HW_ZERO
+  #ifndef RP_PIN_NEOPIXEL
+  #define RP_PIN_NEOPIXEL  13   // -> SN74AHCT1G125 -> WS2812B (not the onboard LED on GP16)
+  #endif
+  #ifndef RP_PIN_BUTTON
+  #define RP_PIN_BUTTON    12   // mode button to GND
+  #endif
+  #ifndef RP_PIN_STATUS_LED
+  #define RP_PIN_STATUS_LED -1  // the Zero has no plain LED
+  #endif
+  // GP8/GP9 (UART1), GP14 and GP15 are kept free for the WIDI Core (phase W).
+#else
+  #ifndef RP_PIN_NEOPIXEL
+  #define RP_PIN_NEOPIXEL   8   // -> SN74AHCT1G125 -> WS2812B
+  #endif
+  #ifndef RP_PIN_BUTTON
+  #define RP_PIN_BUTTON     9   // mode button to GND
+  #endif
+  #ifndef RP_PIN_STATUS_LED
+  #define RP_PIN_STATUS_LED 23  // onboard LED2 on the RP2350B-Plus-W
+  #endif
+#endif
+// Pins shared by both profiles:
 #ifndef RP_PIN_MIDI_TX
 #define RP_PIN_MIDI_TX      0   // UART TX -> SN74LVC1G07 (MIDI OUT)
 #endif
@@ -63,20 +116,11 @@
 #define RP_PIN_USB_HOST_DP  6   // USB host D+ (PIO-USB)
 #endif
 #define RP_PIN_USB_HOST_DM  (RP_PIN_USB_HOST_DP + 1)   // fixed by the pin order, not configurable
-#ifndef RP_PIN_NEOPIXEL
-#define RP_PIN_NEOPIXEL     8   // -> SN74AHCT1G125 -> WS2812B
-#endif
-#ifndef RP_PIN_BUTTON
-#define RP_PIN_BUTTON       9   // mode button to GND
-#endif
 #ifndef RP_PIN_HOST_EN
 #define RP_PIN_HOST_EN     10   // TPS2553/AP22653 EN (active high)
 #endif
 #ifndef RP_PIN_HOST_FAULT
 #define RP_PIN_HOST_FAULT  11   // TPS2553/AP22653 FAULT (active low)
-#endif
-#ifndef RP_PIN_STATUS_LED
-#define RP_PIN_STATUS_LED  23   // onboard LED2 on the RP2350B-Plus-W
 #endif
 
 // No two functions may share a GPIO.
@@ -89,7 +133,7 @@ namespace rp_pin_check {
   constexpr bool allDistinct(int i = 0, int j = 1) {
     return i >= count - 1 ? true
          : j >= count     ? allDistinct(i + 1, i + 2)
-         : (pins[i] != pins[j] && allDistinct(i, j + 1));
+         : ((pins[i] < 0 || pins[i] != pins[j]) && allDistinct(i, j + 1));   // -1 = not fitted
   }
   static_assert(allDistinct(), "Board_RP2350.h: two functions are assigned the same GPIO (USB host D- is D+ + 1)");
 }
