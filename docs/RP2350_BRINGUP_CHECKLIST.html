@@ -90,13 +90,15 @@ textarea { width: 100%; min-height: 64px; box-sizing: border-box; resize: vertic
 .statusrow button[aria-pressed="true"][data-s="blocked"] { background: var(--block-bg); color: var(--block); border-color: var(--block); }
 .statusrow button[aria-pressed="true"][data-s="todo"] { background: var(--todo-bg); border-color: var(--muted); }
 button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.boardpick { margin: 4px 0 10px; }
+.boardpick button[aria-pressed="true"] { background: var(--pass-bg); color: var(--accent); border-color: var(--accent); font-weight: 600; }
 .foot { margin-top: 28px; font-size: 0.82rem; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .meter span { transition: none; } }
 </style>
 <div class="wrap">
   <header>
     <h1>ProMicroGal RP2350 bring-up</h1>
-    <p class="sub">Bench tests T0–T11 from <code>docs/RP2350_SPEC.md</code> §7, in order. Each test needs the one before it to pass.</p>
+    <p class="sub">Bench tests T0–T11 from <code>docs/RP2350_SPEC.md</code> §7, in order. Each test needs the one before it to pass. Pick the board first.</p>
   </header>
   <div class="bar">
     <div class="meter" aria-hidden="true"><span id="m-pass" style="background:var(--pass)"></span><span id="m-fail" style="background:var(--fail)"></span><span id="m-block" style="background:var(--block)"></span></div>
@@ -104,63 +106,74 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
     <div class="save" id="save" aria-live="polite"></div>
   </div>
   <section class="intro">
-    <h2>Flashing and firmware builds</h2>
+    <h2>Board</h2>
+    <div class="statusrow boardpick" id="boardpick" role="group" aria-label="Board under test"></div>
+    <p class="sub" id="boardnote"></p>
+    <h2 style="margin-top:12px">Flashing and firmware builds</h2>
     <ul>
       <li>Run commands from the repository root on the <code>RP2350</code> branch.</li>
       <li><b>Upload:</b> add <code>-t upload</code> to a build command. For the very first flash, or if upload can't find the board, hold <b>BOOT</b> while plugging in USB-C (or hold BOOT, tap RESET, release BOOT). Then upload, or copy <code>.pio/build/&lt;env&gt;/firmware.uf2</code> onto the USB drive that appears.</li>
       <li><b>Diagnostics:</b> the debug build prints to USB serial. Watch it with <code>pio device monitor -b 115200</code>.</li>
-      <li><b>Before powering new wiring:</b> check with a meter that +5V (pin 40) and 3V3 (pin 36) are not shorted to GND, and power the board through a USB current meter.</li>
+      <li id="powercheck"></li>
       <li><b>5-pin chips on SOT-23-6 breakouts:</b> chip pin 5 (VCC) comes out on <b>header 6</b>. Leave header 5 unconnected.</li>
     </ul>
-    <div class="tablewrap"><table class="envs">
-      <tr><th>Env</th><th>Firmware</th><th>Used in</th></tr>
-      <tr><td><code>rp2350b_plus_w</code></td><td>Normal: TRS + USB-MIDI + USB host</td><td>T2, T7, T9, T11</td></tr>
-      <tr><td><code>rp2350b_plus_w_debug</code></td><td>Normal + diagnostics on USB serial</td><td>T1, T3–T6, T8</td></tr>
-      <tr><td><code>rp2350b_plus_w_ble</code></td><td>Normal + BLE-MIDI</td><td>T2, T10</td></tr>
-    </table></div>
+    <div class="tablewrap"><table class="envs"><tbody id="envrows"></tbody></table></div>
   </section>
   <div id="list"></div>
-  <p class="foot">Ticks, statuses, measurements and notes are saved into this page a few seconds after a change. When you open the copy in the repository straight from disk, they are saved in that browser only.</p>
+  <p class="foot">Each board keeps its own results. Ticks, statuses, measurements and notes are saved into this page a few seconds after a change. When you open the copy in the repository straight from disk, they are saved in that browser only.</p>
 </div>
-<script type="application/json" id="bringup-state">{"status":{},"steps":{},"rec":{},"notes":{}}</script>
+<script type="application/json" id="bringup-state">{"board":"zero","status":{},"steps":{},"rec":{},"notes":{}}</script>
 <script id="main-js">
 (function () {
   "use strict";
-  var ENV = "rp2350b_plus_w", DBG = "rp2350b_plus_w_debug", BLE = "rp2350b_plus_w_ble";
-  var TESTS = [
+  // Board profiles (spec 4.12). Results for each board are kept apart: keys for the Zero start with "zero:".
+  var BOARDS = {
+    zero: { name: "RP2350-Zero", env: "rp2350_zero", dbg: "rp2350_zero_debug", ble: null,
+            pix: "GP13", btn: "GP12", v5: "P1-23", v33: "P1-21",
+            note: "Current target. <code>-DRP_HW=RP_HW_ZERO</code>. No Bluetooth yet: the WIDI Core is phase W (spec §4.13). Wire map: <code>docs/RP2350_ZERO_WIREMAP.md</code>." },
+    plusw: { name: "RP2350B-Plus-W", env: "rp2350b_plus_w", dbg: "rp2350b_plus_w_debug", ble: "rp2350b_plus_w_ble",
+            pix: "GP8", btn: "GP9", v5: "pin 40", v33: "pin 36",
+            note: "Prototype #1. <code>-DRP_HW=RP_HW_PLUS_W</code>. BLE from the onboard radio. Wire map: <code>docs/RP2350_WIREMAP.md</code>." }
+  };
+  function makeTests(B) {
+  var ENV = B.env, DBG = B.dbg, BLE = B.ble, ZERO = !BLE;
+  return [
     { id: "T0", title: "Desk checks", sub: "No hardware. Firmware builds and host unit tests.",
-      cmd: "test_host/run.sh\npio run -e " + ENV + " -e " + DBG + " -e " + BLE,
+      cmd: "test_host/run.sh\npio run -e rp2350_zero -e rp2350_zero_debug -e rp2350b_plus_w -e rp2350b_plus_w_debug -e rp2350b_plus_w_ble",
       setup: ["A computer with PlatformIO and a C++17 compiler, on the <code>RP2350</code> branch."],
-      steps: ["Run <code>test_host/run.sh</code>: router, power logic and BLE codec suites all report 0 failures (83 checks).",
-              "Build all three envs: each ends with <code>SUCCESS</code>.",
+      steps: ["Run <code>test_host/run.sh</code>: router, power logic, BLE codec and hardware-profile suites all report 0 failures (102 checks).",
+              "Build all five RP2350 envs (both boards): each ends with <code>SUCCESS</code>.",
               "Optional, old boards: <code>pio run -e promicro</code> still builds (needs the PlatformIO registry)."],
       pass: "All host tests pass and all RP2350 envs build.",
       rec: ["Host test result", "Firmware size (flash %)"] },
 
     { id: "T1", title: "Board, NeoPixel and button", sub: "U1 alone with the NeoPixel buffer and mode button.",
       cmd: "pio run -e " + DBG + " -t upload\npio device monitor -b 115200",
-      setup: ["U1 RP2350B-Plus-W on the breadboard, powered from USB through a current meter.",
-              "U9 SN74AHCT1G125 on a breakout: chip 1 /OE → GND, 2 A ← GP8, 3 GND, 4 Y → R19 330 Ω → LED DIN, 5 VCC (header 6) → +5V, C13 100 nF.",
-              "NeoPixel module: 5V and GND from the board. SW3 between GP9 and GND."],
-      steps: ["Meter: no short between pin 40 (+5V) and GND, or pin 36 (3V3) and GND.",
-              "Flash the debug build. The monitor shows a <code>[boot]</code> line with <code>f_cpu 144 MHz</code>.",
+      setup: ["U1 " + B.name + " on the breadboard, powered from USB through a current meter.",
+              "U9 SN74AHCT1G125 on a breakout: chip 1 /OE → GND, 2 A ← " + B.pix + ", 3 GND, 4 Y → R19 330 Ω → LED DIN, 5 VCC (header 6) → +5V, C13 100 nF.",
+              "NeoPixel module: 5V and GND from the board. SW3 between " + B.btn + " and GND."],
+      steps: ["Meter: no short between +5V (" + B.v5 + ") and GND, or 3V3 (" + B.v33 + ") and GND.",
+              "Flash the debug build. The monitor shows a <code>[boot]</code> line with <code>ProMicroGal " + B.name + "</code> and <code>f_cpu 144 MHz</code>.",
               "NeoPixel: start-up flashes, then a dim colour for the saved mode.",
               "Press the button repeatedly: red → orange → yellow → green → cyan → blue → magenta → red (modes 0–6).",
               "Unplug and replug: the same mode colour comes back (the setting was saved).",
-              "Note the PIO block and DMA channel on the <code>[boot]</code> line (the USB host isn't wired yet; it still claims them)."],
+              "Note the PIO block and DMA channel on the <code>[boot]</code> line (the USB host isn't wired yet; it still claims them)."]
+             .concat(ZERO ? ["Note <code>chip version</code> on the <code>[boot]</code> line and read the marking on the chip. Version 2 is an A2 chip: erratum E9 applies, so R17/R18 must be fitted (spec §4.12).",
+                             "Read the marking on the flash chip (next to the RP2350). Either 2 MB or 4 MB is fine: the build assumes 2 MB."] : []),
       pass: "144 MHz, colours cycle through all 7 modes, mode survives power-off.",
-      rec: ["Boot line: PIO block", "Boot line: DMA channel", "Idle current (mA)"] },
+      rec: ["Boot line: PIO block", "Boot line: DMA channel", "Idle current (mA)"].concat(ZERO ? ["Chip version / marking", "Flash chip marking"] : []) },
 
     { id: "T2", title: "Power budget", sub: "Fills in spec §4.2. Repeat the last row after T6.",
-      cmd: "pio run -e " + ENV + " -t upload\n# then, for the radio rows:\npio run -e " + BLE + " -t upload",
+      cmd: "pio run -e " + ENV + " -t upload" + (BLE ? "\n# then, for the radio rows:\npio run -e " + BLE + " -t upload" : ""),
       setup: ["USB current meter between the computer and the board."],
       steps: ["Normal build, idle (dim NeoPixel): record the current.",
-              "Normal build, NeoPixel at its active brightness (send MIDI so it flashes): record the peak.",
-              "BLE build, advertising: record the current.",
-              "BLE build, connected to a phone or computer: record the current.",
-              "After T6: with your USB controller plugged into the host port and playing."],
+              "Normal build, NeoPixel at its active brightness (send MIDI so it flashes): record the peak."]
+             .concat(BLE ? ["BLE build, advertising: record the current.",
+                            "BLE build, connected to a phone or computer: record the current."] : [])
+             .concat(["After T6: with your USB controller plugged into the host port and playing."]),
       pass: "Total with your controller stays under ~500 mA. If not: R11 → 66.5 kΩ (lower limit), lower NeoPixel brightness, or use a powered USB port.",
-      rec: ["Idle (mA)", "NeoPixel active (mA)", "BLE advertising (mA)", "BLE connected (mA)", "With controller (mA)"] },
+      rec: BLE ? ["Idle (mA)", "NeoPixel active (mA)", "BLE advertising (mA)", "BLE connected (mA)", "With controller (mA)"]
+               : ["Idle (mA)", "NeoPixel active (mA)", "With controller (mA)"] },
 
     { id: "T3", title: "MIDI IN (TRS)", sub: "H11L1M input, both Type A/B positions.",
       cmd: "pio run -e " + DBG + " -t upload\npio device monitor -b 115200",
@@ -208,12 +221,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
       cmd: "pio run -e " + DBG + " -t upload\npio device monitor -b 115200",
       setup: ["U7 TPS2553 or AP22653: 1 IN ← +5V (C10 100 nF), 2 GND, 3 EN ← GP10, 4 FAULT → GP11 with R12 10 kΩ to 3V3, 5 ILIM → R11 (68 kΩ as built) → GND, 6 OUT → host VBUS.",
               "Host VBUS: C11 1 µF and C9 150 µF (+ to VBUS). J3 SparkFun breakout with its R1/R2 removed.",
-              "R13/R14 68 kΩ from CC1/CC2 to +5V. R15/R16 33 Ω: D+ → GP6, D− → GP7. U8 USBLC6-2SC6 optional."],
+              "R13/R14 68 kΩ from CC1/CC2 to +5V. R15/R16 33 Ω: D+ → GP6, D− → GP7. U8 USBLC6-2SC6 optional."]
+             .concat(ZERO ? ["R17/R18 fitted from the start (10 kΩ + 5.1 kΩ in series, D+ and D− to GND)."] : []),
       steps: ["After boot, before plugging anything in: J3 VBUS ≈ 5 V.",
               "<code>[boot]</code> line: record the PIO block and DMA channel (any value other than -1 is fine).",
               "Plug in a USB MIDI controller: <code>[host] MIDI device connected</code>.",
               "Play: <code>[in] host 9x nn vv</code> lines match.",
-              "If it doesn't connect: fit R17/R18 (10 kΩ + 5.1 kΩ in series, D+ and D− to GND) and retry.",
+              ZERO ? "If it doesn't connect: check R17/R18 and the D+/D− order, and retry." : "If it doesn't connect: fit R17/R18 (10 kΩ + 5.1 kΩ in series, D+ and D− to GND) and retry.",
               "Still not: set <code>board_build.f_cpu = 240000000L</code> in <code>platformio.ini</code> (overclock), rebuild and retry. Note the result, then set it back.",
               "Fault test: instead of the controller, load host VBUS with ~600 mA (an electronic load, or 8.2 Ω / 5 W resistor). NeoPixel turns steady red and the log shows <code>[host] power FAULT</code>.",
               "Remove the load: <code>[host] power OK</code> within about 2 s and the mode colour returns.",
@@ -259,6 +273,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
       pass: "Editor connects; settings survive power-off; saving never hangs.",
       rec: ["Browser", "Setting changed"] },
 
+    ZERO ? { id: "T10", title: "BLE-MIDI (WIDI Core)", sub: "Phase W. Not built yet.",
+      cmd: "# Phase W: no firmware yet (spec §4.13).",
+      setup: ["U10 WIDI Core wired as in spec §4.13 (VI/ON → +5V, SF → GND, TX → GP9, RX ← GP8, S1 → GP14, S2 → GP15), SW4 from BT to GND, LED2 chained from LED1."],
+      steps: ["Leave this test blocked until the phase W firmware exists. The steps will be added with it."],
+      pass: "Phase W firmware written; this test then gets its procedure.",
+      rec: ["Notes"] } :
     { id: "T10", title: "BLE-MIDI", sub: "Optional. Bluetooth firmware.",
       cmd: "pio run -e " + BLE + " -t upload\n# with diagnostics:\nPLATFORMIO_BUILD_FLAGS=\"-DRP_DEBUG=1\" pio run -e " + BLE + " -t upload",
       setup: ["A Mac (Audio MIDI Setup → MIDI Studio → Bluetooth) or a phone/tablet BLE-MIDI app."],
@@ -280,23 +300,29 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
       pass: "No resets, hangs or damage.",
       rec: ["Notes"] }
   ];
+  }
   var STATUS = [["todo", "Not started"], ["pass", "Pass"], ["fail", "Fail"], ["blocked", "Blocked"]];
 
   var MAIN_JS = document.getElementById("main-js").textContent;
   var PAGE_CSS = document.getElementById("page-css").textContent;
   var WRAP_HTML = document.querySelector(".wrap").outerHTML;
 
-  var state = { status: {}, steps: {}, rec: {}, notes: {} };
-  try {
-    var p = JSON.parse(document.getElementById("bringup-state").textContent || "{}");
-    ["status", "steps", "rec", "notes"].forEach(function (k) { if (p && p[k] && typeof p[k] === "object") state[k] = p[k]; });
-  } catch (e) {}
+  var state = { board: "zero", status: {}, steps: {}, rec: {}, notes: {} };
+  function loadInto(p) {
+    if (!p || typeof p !== "object") return;
+    ["status", "steps", "rec", "notes"].forEach(function (k) { if (p[k] && typeof p[k] === "object") state[k] = p[k]; });
+    if (p.board === "zero" || p.board === "plusw") state.board = p.board;
+  }
+  try { loadInto(JSON.parse(document.getElementById("bringup-state").textContent || "{}")); } catch (e) {}
+  var TESTS = makeTests(BOARDS[state.board]);
+  // Keys without a prefix belong to the Plus-W (the checklist's first board); the Zero's start with "zero:".
+  function K(x) { return state.board === "plusw" ? x : state.board + ":" + x; }
 
   var mode = "pending", artifactApi = null, dirty = false, timer = null;
   var openIds = {};
 
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-  function st(id) { var s = state.status[id]; return s === "pass" || s === "fail" || s === "blocked" ? s : "todo"; }
+  function st(id) { var s = state.status[K(id)]; return s === "pass" || s === "fail" || s === "blocked" ? s : "todo"; }
   function label(s) { for (var i = 0; i < STATUS.length; i++) if (STATUS[i][0] === s) return STATUS[i][1]; return ""; }
 
   function renderCounts() {
@@ -325,7 +351,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
       html += '<div><h3>Setup</h3><ul>' + t.setup.map(function (x) { return "<li>" + x + "</li>"; }).join("") + '</ul></div>';
       html += '<div><h3>Procedure</h3><ul class="steps">';
       t.steps.forEach(function (x, i) {
-        var key = t.id + "-" + i, sid = "s-" + key;
+        var key = K(t.id + "-" + i), sid = "s-" + t.id + "-" + i;
         html += '<li><label for="' + sid + '"><input type="checkbox" id="' + sid + '" data-step="' + key + '"' + (state.steps[key] ? " checked" : "") + '><span>' + x + '</span></label></li>';
       });
       html += '</ul></div>';
@@ -333,12 +359,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
       if (t.rec && t.rec.length) {
         html += '<div><h3>Record</h3><div class="rec">';
         t.rec.forEach(function (r, i) {
-          var key = t.id + "-" + i, rid = "r-" + key;
+          var key = K(t.id + "-" + i), rid = "r-" + t.id + "-" + i;
           html += '<label for="' + rid + '">' + esc(r) + '<input type="text" id="' + rid + '" data-rec="' + key + '" value="' + esc(state.rec[key] || "") + '"></label>';
         });
         html += '</div></div>';
       }
-      html += '<div><h3>Notes</h3><textarea id="n-' + t.id + '" data-notes="' + t.id + '" placeholder="Observations, scope readings, what to try next">' + esc(state.notes[t.id] || "") + '</textarea></div>';
+      html += '<div><h3>Notes</h3><textarea id="n-' + t.id + '" data-notes="' + K(t.id) + '" placeholder="Observations, scope readings, what to try next">' + esc(state.notes[K(t.id)] || "") + '</textarea></div>';
       html += '<div><h3>Result</h3><div class="statusrow" role="group" aria-label="Result of ' + t.id + '">';
       STATUS.forEach(function (o) {
         html += '<button type="button" data-status="' + t.id + '" data-s="' + o[0] + '" aria-pressed="' + (s === o[0]) + '">' + o[1] + '</button>';
@@ -347,6 +373,36 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
     });
     document.getElementById("list").innerHTML = html;
   }
+
+  function renderIntro() {
+    var B = BOARDS[state.board];
+    var pick = document.getElementById("boardpick"), html = "";
+    ["zero", "plusw"].forEach(function (id) {
+      html += '<button type="button" data-board="' + id + '" aria-pressed="' + (state.board === id) + '">' + esc(BOARDS[id].name) + '</button>';
+    });
+    pick.innerHTML = html;
+    document.getElementById("boardnote").innerHTML = B.note;
+    document.getElementById("powercheck").innerHTML = "<b>Before powering new wiring:</b> check with a meter that +5V (" + esc(B.v5) + ") and 3V3 (" + esc(B.v33) + ") are not shorted to GND, and power the board through a USB current meter.";
+    var rows = "<tr><th>Env</th><th>Firmware</th><th>Used in</th></tr>" +
+      "<tr><td><code>" + B.env + "</code></td><td>Normal: TRS + USB-MIDI + USB host</td><td>T2, T7, T9, T11</td></tr>" +
+      "<tr><td><code>" + B.dbg + "</code></td><td>Normal + diagnostics on USB serial</td><td>T1, T3–T6, T8</td></tr>";
+    if (B.ble) rows += "<tr><td><code>" + B.ble + "</code></td><td>Normal + BLE-MIDI</td><td>T2, T10</td></tr>";
+    document.getElementById("envrows").innerHTML = rows;
+  }
+
+  function openFirstUnpassed() {
+    openIds = {};
+    for (var i = 0; i < TESTS.length; i++) { if (st(TESTS[i].id) !== "pass") { openIds[TESTS[i].id] = true; break; } }
+  }
+
+  document.getElementById("boardpick").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-board]");
+    if (!b || b.dataset.board === state.board) return;
+    state.board = b.dataset.board;
+    TESTS = makeTests(BOARDS[state.board]);
+    openFirstUnpassed();
+    renderIntro(); renderCounts(); renderList(); changed(1500);
+  });
 
   function renderSave(msg) {
     var el = document.getElementById("save");
@@ -413,7 +469,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
     var b = e.target.closest("button");
     if (!b) return;
     if (b.dataset.status) {
-      state.status[b.dataset.status] = b.dataset.s;
+      state.status[K(b.dataset.status)] = b.dataset.s;
       var card = document.getElementById("card-" + b.dataset.status);
       Array.prototype.forEach.call(card.querySelectorAll("[data-status]"), function (o) { o.setAttribute("aria-pressed", String(o === b)); });
       var pill = card.querySelector(".pill"); pill.setAttribute("data-s", b.dataset.s); pill.textContent = label(b.dataset.s);
@@ -435,17 +491,15 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
   }, true);
 
   try { var o = JSON.parse(sessionStorage.getItem("pmg-bringup-open") || "null"); if (o) openIds = o; } catch (e) {}
-  if (!Object.keys(openIds).length) {
-    for (var i = 0; i < TESTS.length; i++) { if (st(TESTS[i].id) !== "pass") { openIds[TESTS[i].id] = true; break; } }
-  }
-  renderCounts(); renderList(); renderSave("");
+  if (!Object.keys(openIds).length) openFirstUnpassed();
+  renderIntro(); renderCounts(); renderList(); renderSave("");
 
   var useFn = window.claude && typeof window.claude.use === "function" ? window.claude.use : null;
   if (!useFn) {
     mode = "local";
     try {
       var local = JSON.parse(localStorage.getItem("pmg-bringup-state") || "null");
-      if (local && typeof local === "object") { ["status", "steps", "rec", "notes"].forEach(function (k) { if (local[k]) state[k] = local[k]; }); renderCounts(); renderList(); }
+      if (local && typeof local === "object") { loadInto(local); TESTS = makeTests(BOARDS[state.board]); renderIntro(); renderCounts(); renderList(); }
     } catch (e) {}
     renderSave("Changes are kept in this browser only");
   } else {

@@ -14,12 +14,13 @@ How to read this document. Each technical statement is one of:
 ## 1. Goals and scope
 
 ### 1.1 Goals
-1. Port Arduinoboy from the ATmega32U4 (Pro Micro) to the RP2350 on a **Waveshare RP2350B-Plus-W**.
+1. Port Arduinoboy from the ATmega32U4 (Pro Micro) to the RP2350 on a **Waveshare RP2350B-Plus-W** (prototype #1)
+   or a **Waveshare RP2350-Zero** (prototype #2, the current bring-up target). One build flag, `RP_HW`, picks the board (§4.12).
 2. Replace DIN MIDI with **3.5 mm TRS MIDI IN and OUT**, each with a **Type A/B switch**.
 3. Add a **USB-C MIDI host port**, so a USB MIDI controller can plug straight in.
 4. Keep **USB-MIDI device** mode, so a computer still sees the box as a MIDI interface.
 5. Replace the six-LED array with **one NeoPixel** plus the onboard LED, and keep **one mode button**.
-6. Optional, in a later phase: **BLE-MIDI** using the onboard radio.
+6. Optional, in a later phase: **BLE-MIDI**, using the onboard radio (Plus-W) or a CME WIDI Core on a UART (Zero, §4.13).
 7. Keep all 7 Arduinoboy modes working: LSDJ Slave, LSDJ Master, LSDJ Keyboard, Nanoloop, mGB,
    LSDJ MIDI Map and LSDJ MIDI Out [CODE `Mode.ino:47-72`].
 
@@ -66,6 +67,9 @@ How to read this document. Each technical statement is one of:
 ---
 
 ## 4. Hardware
+
+§4.1–4.10 describe the RP2350B-Plus-W build. The RP2350-Zero build uses the same circuits around a different
+module; its differences are in §4.12, and the planned WIDI Core Bluetooth module is in §4.13.
 
 ### 4.1 MCU board (U1: Waveshare RP2350B-Plus-W) [DS Waveshare schematic, arduino-pico variant]
 - RP2350B, **A4 stepping** (confirmed by the owner). 16 MB flash, PSRAM footprint left empty.
@@ -218,6 +222,86 @@ Free for later use: GP12–GP22 on the headers, and GP24–35 and GP43–45 on t
 | H11L1M (DIP-6) | anode | cathode | NC | Vo | GND | VCC | [DS KiCad symbol] |
 
 5-pin parts on the SOT-23-6 breakout: chip pin 5 lands on **header 6**, and header 5 is not connected (see BOM).
+
+### 4.12 RP2350-Zero build (`RP_HW_ZERO`)
+
+**Why:** a smaller module with no unused pins. Bluetooth moves to a separate UART module (§4.13), so the
+firmware needs no Bluetooth stack. Bring-up order: get the Zero working **without** Bluetooth first.
+
+**The module** [DS Waveshare RP2350-Zero schematic and wiki]:
+- RP2350A (QFN-60), GPIO0–29. 12 MHz crystal. BOOT and RUN buttons only; **no plain LED and no user button**.
+- Edge castellations (schematic header P1, 23 pads): P1-1…16 = GP0–GP15, P1-17…20 = GP26–GP29, P1-21 = 3V3, P1-22 = GND,
+  P1-23 = 5V. P1 numbering runs round the edge from GP0 (next to the USB-C) to 5V. The arduino-pico variant's comment numbers the
+  same pads the other way, starting at 5V, so use GPIO names, not pad numbers, when comparing the two.
+- Bottom pads (solder-only): P2 = GND, GP17–GP20; P3 = GP21–GP25.
+- **5V pad = the USB-C VBUS directly.** There's an ESD diode (ESD5451N) and no series diode. 3V3 comes from an ME6217C33M5G
+  regulator. Its current rating isn't on the schematic (**verify**); this design's 3V3 load is a few mA plus the RP2350.
+- Onboard WS2812B on **GP16**, powered from 3V3. Not used: the external NeoPixel (LED1, through U9) is the mode LED.
+- USB-C has 5.1 kΩ CC pull-downs (R1/R3), so it's a **device only**, as on the Plus-W.
+- **Flash:** the schematic shows a **W25Q16JVUXIQ (16 Mbit = 2 MB)**; the wiki and the arduino-pico board file say 4 MB. The
+  `rp2350_zero` env sets `board_upload.maximum_size = 2097152`. Settings (last 4 kB) then sit at 0x101FF000, which exists on either
+  chip [CODE platformio.ini; platform `builder/main.py`; checked in the build output].
+- **Stepping:** not stated. Erratum E9 (the pull-down/leakage erratum, §4.1) affects **A2 only** [DS RP2350 Appendix C.2.1, D.5.1].
+  The debug boot line prints `chip version`, which pico-sdk's `rp2350_chip_version()` returns as 2 for A2 [DS pico-sdk `platform.c`].
+  PIO-USB relies on the internal pull-downs on D+/D−, so on the Zero **fit R17/R18 from the start** (§4.7). If the chip is A2, check at
+  T6/T11 that unplugging a controller is detected.
+- 5 V tolerance of the RP2350A's pads: not checked for the QFN-60 package. The design doesn't rely on it (§5 rule 2); every 5 V
+  signal goes through U2–U9, and GP26–29 (ADC) carry none of them.
+
+**GPIO map (Zero)** [CODE `Board_RP2350.h`, profile `RP_HW_ZERO`]:
+
+| GPIO | Pad | Function | Same as Plus-W? |
+|---|---|---|---|
+| GP0 / GP1 | P1-1 / P1-2 | UART0 TX → U3 / RX ← U2 (TRS MIDI) | yes |
+| GP2 / GP3 / GP4 | P1-3…5 | GB clock / data to GB / data from GB (U4–U6 A side) | yes |
+| GP5 | P1-6 | U4 DIR | yes |
+| GP6 / GP7 | P1-7 / P1-8 | USB host D+ / D− | yes |
+| GP8 / GP9 | P1-9 / P1-10 | **reserved:** UART1 TX → WIDI RX / RX ← WIDI TX (phase W) | no (Plus-W: NeoPixel / button) |
+| GP10 / GP11 | P1-11 / P1-12 | Host EN / FAULT | yes |
+| GP12 | P1-13 | Mode button (SW3 to GND) | moved from GP9 |
+| GP13 | P1-14 | NeoPixel data → U9 | moved from GP8 |
+| GP14 / GP15 | P1-15 / P1-16 | **reserved:** WIDI S1 (connected) / S2 (role) (phase W) | — |
+| GP26–GP29 | P1-17…20 | spare (ADC pins) | — |
+| GP16 | onboard | WS2812B (unused) | — |
+| GP17–GP25 | bottom pads | unused | — |
+
+- Status LED: none (`RP_PIN_STATUS_LED = -1`); the firmware skips it.
+- `Serial2` defaults to GP8/GP9 on this board [DS arduino-pico `variants/waveshare_rp2350_zero/pins_arduino.h`], which is why the WIDI
+  goes there. A host test fails if anything else is given GP8, GP9, GP14 or GP15 in this profile.
+- Power and every circuit outside U1 are as in §4.2–4.9; +5V comes from P1-23 and 3V3 from P1-21.
+- Wire map: [`RP2350_ZERO_WIREMAP.md`](RP2350_ZERO_WIREMAP.md).
+
+**Considered and deferred: Waveshare RP2350-USB-C** (second USB-C wired to PIO-USB on GP12/GP13) [DS Waveshare RP2350-USB-C
+schematic and product page]. It would remove J3, U7, U8, C9–C11 and R11–R18, but as drawn its second port is a device: R13 1.5 kΩ D+
+pull-up and R18/R19 5.1 kΩ CC pull-downs are fitted, and the CC pull-ups R20/R21 are not. Host use needs R13, R18 and R19 removed and
+R20/R21 fitted with Rp (56–68 kΩ). That port's **VBUS is wired straight to VSYS** (the main USB-C VBUS): no current limit, no FAULT, and
+no way to add U7 without cutting copper (no layout files are published). Revisit after the Zero passes T6 and T11. Its flash is a
+W25Q16JV (2 MB) [DS].
+
+### 4.13 Bluetooth via CME WIDI Core (phase W, planned, not built)
+
+Parts ordered; firmware not written. Built behind its own flag once the Zero works without it.
+Source: CME WIDI-Core/CoreX breakout datasheet v1.6 [DS, page numbers below].
+
+- **What it is:** a complete BLE-MIDI device with an embedded antenna (CC2642R). MIDI in and out over a 3.3 V UART; it handles all
+  BLE-MIDI framing (p.1, p.7). It can be a **peripheral** (a phone or computer connects to it) or a **central** (it connects to BLE-MIDI
+  controllers itself) (p.1, p.7). How it picks a role isn't described in the datasheet; find out on the bench.
+- **Wiring (proposed):** VI and ON → +5V (typical application, p.9). WIDI TX → GP9 (UART1 RX); GP8 (UART1 TX) → WIDI RX. Inputs take
+  4.1 V max (p.5); RP2350 levels are 3.3 V. **SF → GND** for 31.25 kbaud: the datasheet table says SF has a pull-down but its text says
+  "left unconnected (internal pull up)" (p.5), so don't leave it floating. S1 (connected) → GP14, S2 (role, 1 = central) → GP15.
+  RS, LB/LG/LR, TCK/TMS and V3 not connected. Supply 7–10 mA (p.7).
+- **BT button (SW4):** a tactile switch from the WIDI's BT pin straight to GND, using its internal pull-up (p.5). No GPIO. Hold for more than 3 s
+  while running to force peripheral mode and drop the connection; hold while powering up for under 7 s to factory-reset and erase bonds,
+  or over 7 s for the bootloader (p.10).
+- **BLE status LED (LED2):** a second WS2812B chained from LED1's DOUT (its own 100 nF). Firmware shows S1 = 0 as slow blue blink
+  (searching; inference from the LED table, p.10), S1 = 1 with S2 = 0 as steady blue (phone/computer), and S1 = 1 with S2 = 1 as steady
+  green (controller). The WIDI's bootloader states only show on its LR/LG pins, which aren't used.
+- **Firmware (planned):** WIDI input joins the merged stream as another source (same per-source parser and clock-source rule as §6.5);
+  generated MIDI also goes to the WIDI. Measured cost of a second UART on this core: 56 bytes of flash, no RAM (`Serial2` already exists).
+- **On/off switch (open):** a DPDT could turn the WIDI off in the final design. If its power is cut while GP8 still drives its RX pin, the
+  pin could back-power it through its input protection (inference; not in the datasheet). Options: switch the ON pin instead (ON to GND
+  turns it off, p.4), or use the second pole to break the GP8 line. Decide before phase W.
+- **Enclosure:** a metal box (the 1590B in §8 is aluminium) would block BLE, whichever Bluetooth option is used.
 
 ---
 
@@ -403,11 +487,16 @@ The no-install editor at [woz.lol/arduinoboy](https://woz.lol/arduinoboy/) (sour
 | 2 | USB-MIDI device via Adafruit TinyUSB; MIDI merge stream behind `serial` (modes read one merged stream); clock-source rule | **Done (compiles, host unit tests pass)**; untested on hardware |
 | 3 | USB host on core1 (PIO-USB on an explicit PIO block, TinyUSB MIDI host), EN/FAULT handling, T6/T8 | **Done (compiles, host unit tests pass)**; untested on hardware |
 | 4 | BLE-MIDI (optional), T10 | **Done (compiles, host unit tests pass)** in the separate `rp2350b_plus_w_ble` env; untested on hardware |
+| Z | RP2350-Zero profile: `RP_HW` build flag with per-board pin defaults, `rp2350_zero` / `rp2350_zero_debug` envs, 2 MB flash setting, no status LED, compile-time profile checks | **Done (compiles, host unit tests pass)**; untested on hardware |
+| W | WIDI Core BLE-MIDI on UART1 (§4.13), behind its own flag, plus the BLE status LED | Planned, after the Zero passes T1–T9 |
 | 5 | PCB | After phase 3 |
 
 Build notes:
-- Envs: `rp2350b_plus_w` (normal), `rp2350b_plus_w_debug` (adds `RP_DEBUG=1` diagnostics on USB serial: boot PIO/DMA, received messages by source, clock-source changes, host and power events, skipped saves), `rp2350b_plus_w_ble` (adds BLE-MIDI). The procedure for each bench test, with its firmware, is in `docs/RP2350_BRINGUP_CHECKLIST.html`.
+- Envs (Zero, current target): `rp2350_zero` (normal) and `rp2350_zero_debug` (diagnostics). `rp2350_zero`: RAM 37.3 kB (7.1 %), flash 93 kB of 2 MB.
+  The Zero build is smaller than the Plus-W's because it has no radio driver (the Plus-W image contains the CYW43 driver even without BLE).
+- Envs (Plus-W): `rp2350b_plus_w` (normal), `rp2350b_plus_w_debug` (adds `RP_DEBUG=1` diagnostics on USB serial: boot PIO/DMA, received messages by source, clock-source changes, host and power events, skipped saves), `rp2350b_plus_w_ble` (adds BLE-MIDI). The procedure for each bench test, with its firmware, is in `docs/RP2350_BRINGUP_CHECKLIST.html`.
 - `pio run -e rp2350b_plus_w`. Phase 0: RAM 72.7 kB (13.9 %), flash 313 kB. Phase 2: RAM 81.3 kB (15.5 %), flash 346 kB. Phase 3: RAM 99.0 kB (18.9 %), flash 358 kB. Phase 4 (`rp2350b_plus_w_ble`): RAM 118 kB (22.5 %), flash 499 kB.
+- `test_host/run.sh` also checks the hardware profiles: each profile's pin defaults, and five configurations that must fail to compile (two functions on one GPIO, profile/board mismatch either way, BLE on the Zero, unknown profile).
 - `test_host/run.sh` runs host unit tests of the MIDI router: merging, running status, sysex, real-time, the clock-source rule, USB packets and thru, including BLE as a source (49 checks); the USB host-port power logic against a modelled latch-off switch, plus the PIO/DMA choice (12 checks); and the BLE-MIDI codec (20 checks). They compile the sources against stub Arduino/USB classes, so they test the logic, not the USB hardware.
 - The NeoPixel library is pulled from GitHub at a pinned tag, so builds don't depend on the PlatformIO registry.
 - The "'GB_SET' redefined" warnings printed while PlatformIO is "Converting Arduinoboy.ino" come from its prototype scan, which ignores `#if`. The real compile has none, and this happens for every board.
@@ -418,7 +507,7 @@ Work in this order. Each step must pass before the next one starts.
 
 | # | Test | Pass criteria |
 |---|---|---|
-| T1 | U1 alone: blink GP23, NeoPixel colour cycle, button read | Correct pins; NeoPixel works through U9 |
+| T1 | U1 alone: NeoPixel colour cycle, button read; Plus-W: blink GP23; Zero: read the chip version on the debug boot line | Correct pins; NeoPixel works through U9 |
 | T2 | Power: measure current at idle, with NeoPixel, with radio on | Record the values; fill in the §4.2 budget |
 | T3 | MIDI IN: TRS from a known source, both A/B positions | UART reads correct bytes; RX pin never above 3.3 V (scope) |
 | T4 | MIDI OUT: loop back into T3's input, and into a commercial device | Correct bytes; works in both A/B positions |
@@ -427,7 +516,7 @@ Work in this order. Each step must pass before the next one starts.
 | T7 | Each mode against a real Game Boy (DMG and GBC; GBA if available) | Same behaviour as the Pro Micro build; mGB has no dropped notes; LSDJ sync is stable |
 | T8 | Merge: TRS + USB device + USB host at once, two clock sources | No corrupted messages; clock taken from one source only |
 | T9 | Editor: Max patch connects over USB, settings survive a power cycle | Settings persist |
-| T10 | (phase 3) BLE-MIDI from phone/computer | Notes arrive; measure jitter |
+| T10 | BLE-MIDI from phone/computer. Plus-W: `rp2350b_plus_w_ble`. Zero: WIDI Core, phase W (not built yet) | Notes arrive; measure jitter |
 | T11 | Hot-plug: controller in and out 20×; Game Boy plugged into an unpowered board | No resets or hangs; no damage |
 
 ---
@@ -441,13 +530,21 @@ Work in this order. Each step must pass before the next one starts.
 | Current draw of the board and radio (§4.2) | T2 |
 | BLE-MIDI UUIDs and BTstack licence | Phase 3 |
 | Exact switch / jack / USB-C receptacle parts | Once bought (BOM verify items) |
-| Enclosure. The old schematic notes a 1590B (106.95 × 52 mm) | Decide before PCB layout |
+| Enclosure. The old schematic notes a 1590B (106.95 × 52 mm). Aluminium blocks BLE (§4.13) | Decide before PCB layout |
+| Zero: chip stepping (E9 on A2) | Debug boot line `chip version` and the package marking, at T1 |
+| Zero: ME6217 regulator current rating | Datasheet, before relying on 3V3 for anything more |
+| WIDI: how it chooses central or peripheral | Bench, phase W (S1/S2 and the BT button) |
+| WIDI: on/off switch without back-powering (§4.13) | Before phase W wiring |
 
 ---
 
 ## 9. References
 Documents supplied by the project owner, or read directly from source:
 - Waveshare RP2350B-Plus-W schematic and wiki page.
+- Waveshare RP2350-Zero schematic (`RP2350_Zero.pdf`) and wiki page.
+- Waveshare RP2350-USB-C schematic (`RP2350-USB-C.pdf`) and product page; github.com/waveshareteam/RP2350-USB-C.
+- CME WIDI-Core/CoreX breakout board datasheet, v1.6.
+- pico-sdk `src/rp2350/pico_platform/platform.c` (`rp2350_chip_version()`).
 - VCC-GND YD-RP2040 2022-V1.1 schematic (the earlier candidate board).
 - Raspberry Pi RP2350 datasheet, RP-008373-DS-4 (Tables 1673, 1674, 1680, 1683, 1684; Appendix C.2.1, D.5.1; §11).
 - TI TPS2552/TPS2553 datasheet, SLVS841G.
@@ -457,7 +554,7 @@ Documents supplied by the project owner, or read directly from source:
 - MIDI Manufacturers Association CA-033, *MIDI 1.0 Electrical Specification Update* (2014).
 - SparkFun USB C Vertical Breakout schematic, v01.
 - Pico-PIO-USB, github.com/sekigon-gonnoc/Pico-PIO-USB (`README.md`, `src/pio_usb_configuration.h`, `src/pio_usb.c`, `src/usb_tx.pio.h`).
-- arduino-pico, github.com/earlephilhower/arduino-pico: `variants/waveshare_rp2350b_plus_w/pins_arduino.h`, `tools/json/waveshare_rp2350b_plus_w.json`, `docs/eeprom.rst`, `docs/usb.rst`, `docs/ble.rst`, `docs/platformio.rst`.
+- arduino-pico, github.com/earlephilhower/arduino-pico: `variants/waveshare_rp2350b_plus_w/pins_arduino.h`, `variants/waveshare_rp2350_zero/pins_arduino.h`, `tools/json/waveshare_rp2350b_plus_w.json`, `docs/eeprom.rst`, `docs/usb.rst`, `docs/ble.rst`, `docs/platformio.rst`.
 - Adafruit_TinyUSB_Arduino: `src/class/midi/README_midi_host.md`, `src/arduino/ports/rp2040/tusb_config_rp2040.h`, `examples/DualRole/CDC/serial_host_bridge/`.
 - This repository: `ProMicroGal_KiCad/Arduinoboy.pdf` and the `Arduinoboy/` firmware.
 
