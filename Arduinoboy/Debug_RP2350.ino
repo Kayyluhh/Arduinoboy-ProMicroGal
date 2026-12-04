@@ -60,8 +60,11 @@ void rpDebugService()
 
   if (!booted && millis() > 1500) {
     booted = true;
-    Serial.printf("[boot] ProMicroGal RP2350, f_cpu %lu MHz, USB host on PIO%d DMA %d, mode %d\r\n",
-                  (unsigned long)(F_CPU / 1000000), rpDiagPioBlock, rpDiagDmaCh, memory[MEM_MODE]);
+    // Chip version: pico-sdk's rp2350_chip_version() returns 2 for an A2 chip
+    // (comment in its platform.c). Erratum E9 matters on A2 only (spec 4.12).
+    Serial.printf("[boot] ProMicroGal %s, chip version %u, f_cpu %lu MHz, USB host on PIO%d DMA %d, mode %d\r\n",
+                  RP_HW_NAME, (unsigned)rp2350_chip_version(), (unsigned long)(F_CPU / 1000000),
+                  rpDiagPioBlock, rpDiagDmaCh, memory[MEM_MODE]);
   }
   while (rpLogTail != rpLogHead) {
     const RpLogEntry &e = rpLog[rpLogTail];

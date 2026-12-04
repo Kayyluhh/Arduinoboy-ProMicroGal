@@ -112,6 +112,25 @@ not needed with the SN74LVC1T45).
 
 ---
 
+## RP2350-Zero build (prototype #2, current bring-up target)
+
+Same circuits as above around a different module (spec §4.12). Phase W parts are for the WIDI Core
+Bluetooth module (spec §4.13); leave them off until the Zero works without Bluetooth.
+
+| Ref | Qty | Part | Notes |
+|---|---|---|---|
+| U1 | 1 | Waveshare RP2350-Zero | Replaces the RP2350B-Plus-W. Its 5V pad (P1-23) is the USB VBUS; 3V3 pad is P1-21. Pin map: spec §4.12. |
+| R17, R18 | 2 | 15 kΩ (breadboard: 10 kΩ + 5.1 kΩ in series) | **Fit from the start** on the Zero: its chip stepping is unknown, and erratum E9 (A2 only) involves the pull-downs PIO-USB relies on. |
+| U10 | 1 | CME WIDI Core (embedded antenna; **not** the CoreX, which needs an external antenna) | Phase W. VI and ON → +5V, SF → GND, TX → GP9, RX ← GP8, S1 → GP14, S2 → GP15. |
+| SW4 | 1 | 6×6 mm tactile switch (same as SW3) | Phase W. WIDI BT pin to GND. Pairing / reset button; no GPIO. |
+| LED2 | 1 | WS2812B (or a second NeoPixel module) | Phase W. BLE status. DIN ← LED1 DOUT; +5V and GND. |
+| C15 | 1 | 100 nF | Phase W. LED2 decoupling. |
+
+Everything else in the sections above is unchanged, including U9 (the NeoPixels still run from 5 V).
+The Plus-W's onboard LED2 (GP23) has no equivalent; the Zero build has no status LED.
+
+---
+
 ## Master ordering list (all sections combined)
 
 This is the single list to order from. "Per board" is the count for one finished unit. "Suggested
@@ -136,12 +155,14 @@ most passives, but a few parts need a larger package. See "Final PCB notes" belo
 
 | Part | Description | Per board | Refs | Suggested order |
 |---|---|---|---|---|
-| Waveshare RP2350B-Plus-W | MCU board (A4 stepping) | 1 | U1 | 1 (already have) |
+| Waveshare RP2350B-Plus-W | MCU board (A4 stepping), prototype #1 | 1 | U1 | 1 (already have) |
+| Waveshare RP2350-Zero | MCU board, prototype #2 (replaces the Plus-W) | 1 | U1 | 1 (ordered) |
+| CME WIDI Core | BLE-MIDI module, phase W | 1 | U10 | 1 (ordered) |
 | SparkFun USB C Vertical Breakout – PTH | USB host port (remove R1, R2) | 1 | J3 | 1–2 |
 | PJ-320 3.5 mm TRS socket | MIDI IN / OUT | 2 | J1, J2 | 4 |
 | Game Boy link socket | Same as current `gb-link-socket` | 1 | GB1 | 2 |
 | DPDT slide switch (e.g. C&K JS202011SCQN, **verify**) | TRS A/B select | 2 | SW1, SW2 | 4 |
-| 6×6 mm tactile switch (e.g. C&K PTS645, **verify**) | Mode button | 1 | SW3 | 3 |
+| 6×6 mm tactile switch (e.g. C&K PTS645, **verify**) | Mode button; WIDI BT button (Zero build) | 1 (2 with the WIDI) | SW3, SW4 | 3 |
 
 ### Resistors
 
@@ -185,7 +206,7 @@ most passives, but a few parts need a larger package. See "Final PCB notes" belo
 
 | Value | Per board | Refs | Suggested order |
 |---|---|---|---|
-| 100 nF ceramic | 11 | C1, C2, C3–C8, C10, C12, C13 | 30 |
+| 100 nF ceramic | 11 (12 with the WIDI) | C1, C2, C3–C8, C10, C12, C13, C15 | 30 |
 | 1 µF ceramic | 1 | C11 | 10 |
 | 10 µF ceramic or electrolytic | 1 | C14 | 5 |
 | 150 µF (≥120 µF), 16 V aluminium electrolytic, radial (polymer electrolytic OK; not film) | 1 | C9 | 3 |
@@ -195,7 +216,7 @@ most passives, but a few parts need a larger package. See "Final PCB notes" belo
 | Part | Qty | For |
 |---|---|---|
 | SOT-23-6 to DIP breakout board (the common double-sided SOT23-6 / SC70-6 kind is fine) | 7 (a 20-pack covers spares) | U3–U9, i.e. all the SOT-23 ICs |
-| WS2812B on a breakout, or a single "NeoPixel" module | 1 | LED1 (5050 parts are hard to hand-wire) |
+| WS2812B on a breakout, or a single "NeoPixel" module | 1 (2 with the WIDI) | LED1, LED2 (5050 parts are hard to hand-wire) |
 
 **Separate SOT-23-5 breakouts aren't needed.** A SOT-23-5 part has the same body and 0.95 mm pitch
 as a SOT-23-6, but no middle pin on the top side. Fit it on the **SOT-23-6 side** of the breakout,
